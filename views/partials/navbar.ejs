@@ -1,0 +1,19 @@
+<nav class="navbar">
+  <div class="nav-container">
+    <a href="/dashboard" class="brand">
+      🌱 Smart Crop System
+    </a>
+    <ul class="nav-links">
+      <% if (locals.user) { %>
+        <li><a href="/dashboard" class="nav-link">Dashboard</a></li>
+        <li><a href="/crops" class="nav-link">My Crops</a></li>
+        <li><a href="/activities" class="nav-link">Activity Logs</a></li>
+        <li><span style="color: var(--gray); font-size: 0.9rem;">🧑‍🌾 <%= user.name %></span></li>
+        <li><a href="/api/auth/logout" class="btn btn-danger btn-sm">Logout</a></li>
+      <% } else { %>
+        <li><a href="/login" class="nav-link">Login</a></li>
+        <li><a href="/register" class="btn btn-primary btn-sm">Register</a></li>
+      <% } %>
+    </ul>
+  </div>
+</nav>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Farming Activities — Smart Crop Management</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <div class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Farming Activity Logs</h1>
+        <p class="page-subtitle">Track field operations: irrigation, fertilizer application, and pest control.</p>
+      </div>
+    </div>
+
+    <% if (locals.error) { %>
+      <div class="alert alert-danger"><%= error %></div>
+    <% } %>
+    <% if (locals.success) { %>
+      <div class="alert alert-success"><%= success %></div>
+    <% } %>
+
+    <!-- Quick Activity Logger Form -->
+    <div class="card" style="margin-bottom: 2rem;">
+      <div class="card-header">
+        <span class="card-title">🚜 Log a New Field Activity</span>
+      </div>
+      <div class="card-body">
+        <% if (crops.length > 0) { %>
+          <form action="/activities" method="POST">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="crop">Target Crop *</label>
+                <select id="crop" name="crop" class="form-control" required>
+                  <option value="" disabled selected>-- Select a Crop --</option>
+                  <% crops.forEach(c => { %>
+                    <option value="<%= c._id %>"><%= c.name %> (<%= c.status %>, <%= c.landArea %> units)</option>
+                  <% }); %>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="type">Activity Type *</label>
+                <select id="type" name="type" class="form-control" required>
+                  <option value="irrigation">💧 Irrigation (Watering)</option>
+                  <option value="fertilizer">🧪 Fertilizer (Nutrients)</option>
+                  <option value="pest-control">🛡️ Pest Control (Spraying)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="quantity">Quantity / Duration</label>
+                <input type="number" step="0.1" id="quantity" name="quantity" class="form-control" placeholder="e.g. 50 kg or 4 hours" value="0">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="cost">Operational Cost (₹)</label>
+                <input type="number" step="1" id="cost" name="cost" class="form-control" placeholder="e.g. 1200" value="0">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="date">Activity Date *</label>
+                <input type="date" id="date" name="date" class="form-control" value="<%= new Date().toISOString().split('T')[0] %>" required>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="description">Notes / Description</label>
+                <input type="text" id="description" name="description" class="form-control" placeholder="e.g. Applied Urea 50kg in field block A">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Save Activity Log</button>
+          </form>
+        <% } else { %>
+          <div style="text-align: center; color: var(--gray); padding: 1.5rem;">
+            You need to add at least one crop before logging activities.
+            <br>
+            <a href="/crops/add" class="btn btn-primary" style="margin-top: 1rem;">+ Add Crop First</a>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- Filter Bar for Activities -->
+    <form action="/activities" method="GET" class="filter-bar">
+      <select name="cropId" class="form-control" style="flex: 1; min-width: 200px;" onchange="this.form.submit()">
+        <option value="">All Crops</option>
+        <% crops.forEach(c => { %>
+          <option value="<%= c._id %>" <%= locals.selectedCrop === c._id.toString() ? 'selected' : '' %>>
+            <%= c.name %>
+          </option>
+        <% }); %>
+      </select>
+
+      <select name="type" class="form-control" style="flex: 1; min-width: 180px;" onchange="this.form.submit()">
+        <option value="">All Types</option>
+        <option value="irrigation" <%= locals.selectedType === 'irrigation' ? 'selected' : '' %>>Irrigation</option>
+        <option value="fertilizer" <%= locals.selectedType === 'fertilizer' ? 'selected' : '' %>>Fertilizer</option>
+        <option value="pest-control" <%= locals.selectedType === 'pest-control' ? 'selected' : '' %>>Pest Control</option>
+      </select>
+
+      <button type="submit" class="btn btn-outline">Filter</button>
+      <% if (locals.selectedCrop || locals.selectedType) { %>
+        <a href="/activities" class="btn btn-outline" style="color: var(--gray);">Reset</a>
+      <% } %>
+    </form>
+
+    <!-- Activity Log History Table -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Activity Log History (<%= activities.length %> Records)</span>
+      </div>
+      <div class="table-responsive">
+        <% if (activities.length > 0) { %>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Crop</th>
+                <th>Type</th>
+                <th>Description</th>
+                <th>Quantity</th>
+                <th>Cost</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% activities.forEach(act => { %>
+                <tr>
+                  <td><%= new Date(act.date).toLocaleDateString() %></td>
+                  <td><strong><%= act.crop ? act.crop.name : 'Unknown' %></strong></td>
+                  <td><span class="badge badge-<%= act.type %>"><%= act.type %></span></td>
+                  <td><%= act.description || '-' %></td>
+                  <td><%= act.quantity || 0 %></td>
+                  <td>₹<%= act.cost.toLocaleString() %></td>
+                  <td>
+                    <button class="btn btn-danger btn-sm" onclick="deleteActivity('<%= act._id %>')">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        <% } else { %>
+          <div style="padding: 3rem; text-align: center; color: var(--gray);">
+            No activities recorded matching this filter.
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <%- include('partials/footer') %>

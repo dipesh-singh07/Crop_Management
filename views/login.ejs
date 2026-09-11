@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — Smart Crop Management</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <div class="container">
+    <div class="form-card">
+      <h2 style="margin-bottom: 0.5rem; text-align: center;">🌱 Farmer Login</h2>
+      <p style="text-align: center; color: var(--gray); margin-bottom: 1.5rem;">Access your farm operations and crop records.</p>
+
+      <% if (locals.error) { %>
+        <div class="alert alert-danger"><%= error %></div>
+      <% } %>
+      <% if (locals.success) { %>
+        <div class="alert alert-success"><%= success %></div>
+      <% } %>
+
+      <form action="/login" method="POST">
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address <span style="color: var(--danger);">*</span></label>
+          <input type="email" id="email" name="email" class="form-control" placeholder="ramesh@farm.com" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="password">Password <span style="color: var(--danger);">*</span></label>
+          <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; margin-top: 1rem;">
+          Sign In
+        </button>
+      </form>
+
+      <p style="text-align: center; margin-top: 1.5rem; font-size: 0.9rem; color: var(--gray);">
+        Don't have an account? <a href="/register" style="color: var(--primary); font-weight: 600;">Register here</a>
+      </p>
+    </div>
+  </div>
+
+  <%- include('partials/footer') %>

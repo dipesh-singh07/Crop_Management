@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Smart Crop Management</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <div class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Welcome back, <%= user.name %>!</h1>
+        <p class="page-subtitle">Here is a summary of your fields, crops, and upcoming harvests.</p>
+      </div>
+      <div style="display: flex; gap: 0.75rem;">
+        <a href="/crops/add" class="btn btn-primary">+ Add New Crop</a>
+        <a href="/activities" class="btn btn-outline">Log Activity</a>
+      </div>
+    </div>
+
+    <!-- 1. Top Operational Metrics -->
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-icon">🌾</div>
+        <div class="metric-data">
+          <h4>Total Crops</h4>
+          <div class="value"><%= summary.totalCrops %></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon" style="background-color: #dcfce7; color: #16a34a;">🌱</div>
+        <div class="metric-data">
+          <h4>Growing Crops</h4>
+          <div class="value"><%= cropsByStatus.growing %></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon" style="background-color: #e0f2fe; color: #0284c7;">🚜</div>
+        <div class="metric-data">
+          <h4>Ready for Harvest</h4>
+          <div class="value"><%= cropsByStatus.ready %></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon" style="background-color: #fef3c7; color: #d97706;">💰</div>
+        <div class="metric-data">
+          <h4>Total Expenses</h4>
+          <div class="value">₹<%= summary.totalOperationalCost.toLocaleString() %></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Status Breakdown Row -->
+    <div class="card" style="margin-bottom: 2rem;">
+      <div class="card-header">
+        <span class="card-title">Crop Distribution by Status</span>
+        <a href="/crops" class="btn btn-outline btn-sm">View All Crops</a>
+      </div>
+      <div class="card-body" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 150px; background: var(--gray-light); padding: 1rem; border-radius: 8px; text-align: center;">
+          <span class="badge badge-planned">Planned</span>
+          <h3 style="margin-top: 0.5rem;"><%= cropsByStatus.planned %></h3>
+        </div>
+        <div style="flex: 1; min-width: 150px; background: var(--gray-light); padding: 1rem; border-radius: 8px; text-align: center;">
+          <span class="badge badge-growing">Growing</span>
+          <h3 style="margin-top: 0.5rem;"><%= cropsByStatus.growing %></h3>
+        </div>
+        <div style="flex: 1; min-width: 150px; background: var(--gray-light); padding: 1rem; border-radius: 8px; text-align: center;">
+          <span class="badge badge-ready">Ready</span>
+          <h3 style="margin-top: 0.5rem;"><%= cropsByStatus.ready %></h3>
+        </div>
+        <div style="flex: 1; min-width: 150px; background: var(--gray-light); padding: 1rem; border-radius: 8px; text-align: center;">
+          <span class="badge badge-harvested">Harvested</span>
+          <h3 style="margin-top: 0.5rem;"><%= cropsByStatus.harvested %></h3>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Upcoming Harvests Section -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Upcoming Harvests</span>
+        <span style="font-size: 0.85rem; color: var(--gray);">Crops nearing harvest</span>
+      </div>
+      <div class="table-responsive">
+        <% if (upcomingHarvests.length > 0) { %>
+          <table>
+            <thead>
+              <tr>
+                <th>Crop Name</th>
+                <th>Land Area</th>
+                <th>Sowing Date</th>
+                <th>Expected Harvest</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% upcomingHarvests.forEach(crop => { %>
+                <tr>
+                  <td><strong><%= crop.name %></strong></td>
+                  <td><%= crop.landArea %> units</td>
+                  <td><%= new Date(crop.sowingDate).toLocaleDateString() %></td>
+                  <td><strong><%= new Date(crop.expectedHarvestDate).toLocaleDateString() %></strong></td>
+                  <td><span class="badge badge-<%= crop.status %>"><%= crop.status %></span></td>
+                  <td>
+                    <button class="btn btn-outline btn-sm" onclick="viewCropEstimate('<%= crop._id %>')">
+                      Estimate Profit
+                    </button>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        <% } else { %>
+          <div style="padding: 2rem; text-align: center; color: var(--gray);">
+            No upcoming harvests scheduled. <a href="/crops/add" style="color: var(--primary);">Plant a crop now!</a>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- 4. Recent Farming Activities -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Recent Farming Activities</span>
+        <a href="/activities" class="btn btn-outline btn-sm">All Activities</a>
+      </div>
+      <div class="table-responsive">
+        <% if (recentActivities.length > 0) { %>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Crop</th>
+                <th>Activity Type</th>
+                <th>Description</th>
+                <th>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% recentActivities.forEach(act => { %>
+                <tr>
+                  <td><%= new Date(act.date).toLocaleDateString() %></td>
+                  <td><strong><%= act.crop ? act.crop.name : 'Unknown Crop' %></strong></td>
+                  <td><span class="badge badge-<%= act.type %>"><%= act.type %></span></td>
+                  <td><%= act.description || '-' %></td>
+                  <td>₹<%= act.cost.toLocaleString() %></td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        <% } else { %>
+          <div style="padding: 2rem; text-align: center; color: var(--gray);">
+            No activities logged yet. <a href="/activities" style="color: var(--primary);">Log your first field activity!</a>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <%- include('partials/footer') %>

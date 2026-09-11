@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Crops — Smart Crop Management</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <div class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Manage Crops</h1>
+        <p class="page-subtitle">Track planting schedules, areas, and lifecycle statuses.</p>
+      </div>
+      <a href="/crops/add" class="btn btn-primary">+ Add New Crop</a>
+    </div>
+
+    <!-- Search & Filter Controls -->
+    <form action="/crops" method="GET" class="filter-bar">
+      <input
+        type="text"
+        name="search"
+        class="form-control search-input"
+        placeholder="🔍 Search crops by name..."
+        value="<%= locals.search || '' %>"
+      >
+      <select name="status" class="form-control status-filter" onchange="this.form.submit()">
+        <option value="">All Statuses</option>
+        <option value="planned" <%= locals.status === 'planned' ? 'selected' : '' %>>Planned</option>
+        <option value="growing" <%= locals.status === 'growing' ? 'selected' : '' %>>Growing</option>
+        <option value="ready" <%= locals.status === 'ready' ? 'selected' : '' %>>Ready for Harvest</option>
+        <option value="harvested" <%= locals.status === 'harvested' ? 'selected' : '' %>>Harvested</option>
+      </select>
+      <button type="submit" class="btn btn-outline">Filter</button>
+      <% if (locals.search || locals.status) { %>
+        <a href="/crops" class="btn btn-outline" style="color: var(--gray);">Reset</a>
+      <% } %>
+    </form>
+
+    <!-- Crops Table -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Crop Inventory (<%= crops.length %> <%= crops.length === 1 ? 'Crop' : 'Crops' %>)</span>
+      </div>
+      <div class="table-responsive">
+        <% if (crops.length > 0) { %>
+          <table>
+            <thead>
+              <tr>
+                <th>Crop Name</th>
+                <th>Land Area</th>
+                <th>Sowing Date</th>
+                <th>Expected Harvest</th>
+                <th>Status</th>
+                <th>Estimated Yield / Price</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% crops.forEach(crop => { %>
+                <tr>
+                  <td><strong><%= crop.name %></strong></td>
+                  <td><%= crop.landArea %> units</td>
+                  <td><%= new Date(crop.sowingDate).toLocaleDateString() %></td>
+                  <td><%= new Date(crop.expectedHarvestDate).toLocaleDateString() %></td>
+                  <td><span class="badge badge-<%= crop.status %>"><%= crop.status %></span></td>
+                  <td>
+                    <%= crop.estimatedYieldPerUnit || 0 %> units/area <br>
+                    <small style="color: var(--gray);">₹<%= crop.estimatedPricePerUnit || 0 %>/unit</small>
+                  </td>
+                  <td>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                      <button
+                        class="btn btn-outline btn-sm"
+                        onclick="viewCropEstimate('<%= crop._id %>')"
+                        title="Calculate Yield & Profit"
+                      >
+                        📊 Estimate
+                      </button>
+                      <a href="/crops/<%= crop._id %>/edit" class="btn btn-outline btn-sm">Edit</a>
+                      <button
+                        class="btn btn-danger btn-sm"
+                        onclick="deleteCrop('<%= crop._id %>', '<%= crop.name %>')"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        <% } else { %>
+          <div style="padding: 3rem; text-align: center; color: var(--gray);">
+            <p style="font-size: 1.1rem; margin-bottom: 1rem;">No crops found matching your criteria.</p>
+            <a href="/crops/add" class="btn btn-primary">+ Add Your First Crop</a>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <%- include('partials/footer') %>
