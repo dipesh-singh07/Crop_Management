@@ -42,7 +42,7 @@ const UserSchema = new mongoose.Schema(
       trim: true,
       lowercase: true, // Automatically converts Email to lowercase to prevent duplicates like Test@a.com and test@a.com
       match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
         'Please provide a valid email address'
       ]
     },
@@ -59,6 +59,16 @@ const UserSchema = new mongoose.Schema(
         message: '{VALUE} is not a supported role'
       },
       default: 'farmer' // Default role is farmer as per single-role requirement
+    },
+    farmLocation: {
+      name: { type: String, trim: true, default: '' },
+      latitude: { type: Number, default: null },
+      longitude: { type: Number, default: null }
+    },
+    preferredLandUnit: {
+      type: String,
+      enum: ['acres', 'hectares', 'bigha'],
+      default: 'acres'
     }
   },
   {

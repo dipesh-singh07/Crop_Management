@@ -1,6 +1,7 @@
-const mongoose = require('mongoose');
 const Crop = require('../models/Crop');
 const Activity = require('../models/Activity');
+const Expense = require('../models/Expense');
+const { toAcres, computeCropBudgetSummary } = require('../utils/calculator');
 
 /**
  * =========================================================================
@@ -8,23 +9,91 @@ const Activity = require('../models/Activity');
  * =========================================================================
  * 
  * WHAT THIS FILE DOES:
- * Aggregates high-level farm metrics and summaries for the logged-in farmer:
- * 1. Total crop count.
- * 2. Crops grouped by lifecycle status (planned, growing, ready, harvested).
- * 3. Upcoming harvests (crops with harvest dates approaching in the future).
- * 4. Recent farming activities feed.
- * 5. Cumulative operational investment (total expenses logged across all activities).
- * 
- * WHY WE NEED THIS:
- * The dashboard is the command center for the farmer. Rather than forcing the client
- * to make 4 or 5 separate API requests, this controller bundles all vital data
- * into a single fast, optimized payload.
- * 
- * PERFORMANCE STRATEGY:
- * We use Promise.all() to run database queries concurrently rather than sequentially.
- * This cuts response latency significantly.
+ * Aggregates high-level farm metrics, upcoming harvests, pending task
+ * reminders, and unified financial summaries for the logged-in farmer.
+ * Exports `getDashboardData(userId)` so both `/api/dashboard` and SSR `/dashboard`
+ * share one authoritative aggregation path.
  * =========================================================================
  */
+
+const getDashboardData = async (userId) => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  const [crops, allActivities, allExpenses, upcomingHarvests, recentActivities, upcomingTasks] =
+    await Promise.all([
+      Crop.find({ user: userId }).sort({ createdAt: -1 }),
+      Activity.find({ user: userId }).select('category estimatedCost actualCost cost isSelected status scheduledDate'),
+      Expense.find({ user: userId }).select('category amount activity'),
+      Crop.find({
+        user: userId,
+        status: { $ne: 'harvested' },
+        expectedHarvestDate: { $gte: today }
+      })
+        .sort({ expectedHarvestDate: 1 })
+        .limit(5),
+      Activity.find({ user: userId })
+        .populate('crop', 'name status')
+        .sort({ date: -1, createdAt: -1 })
+        .limit(6),
+      Activity.find({
+        user: userId,
+        status: 'pending',
+        isSelected: { $ne: false },
+        scheduledDate: { $lte: nextWeek }
+      })
+        .populate('crop', 'name status')
+        .sort({ scheduledDate: 1 })
+        .limit(8)
+    ]);
+
+  const cropsByStatus = {
+    planned: 0,
+    growing: 0,
+    ready: 0,
+    harvested: 0
+  };
+
+  let totalLandAreaAcres = 0;
+  crops.forEach((crop) => {
+    if (Object.prototype.hasOwnProperty.call(cropsByStatus, crop.status)) {
+      cropsByStatus[crop.status] += 1;
+    }
+    totalLandAreaAcres += toAcres(crop.landArea, crop.landUnit || 'acres');
+  });
+
+  const budget = computeCropBudgetSummary(allActivities, allExpenses);
+
+  let pendingTasksCount = 0;
+  let overdueTasksCount = 0;
+  allActivities.forEach((act) => {
+    if (act.status === 'pending' && act.isSelected !== false) {
+      pendingTasksCount += 1;
+      if (act.scheduledDate && new Date(act.scheduledDate) < today) {
+        overdueTasksCount += 1;
+      }
+    }
+  });
+
+  return {
+    summary: {
+      totalCrops: crops.length,
+      activeCrops: cropsByStatus.growing + cropsByStatus.ready + cropsByStatus.planned,
+      totalLandAreaAcres: Math.round(totalLandAreaAcres * 100) / 100,
+      totalPlannedBudget: budget.totalEstimated,
+      totalOperationalCost: budget.totalActual,
+      pendingTasksCount,
+      overdueTasksCount
+    },
+    cropsByStatus,
+    costByCategory: budget.breakdown,
+    upcomingHarvests,
+    upcomingTasks,
+    recentActivities
+  };
+};
 
 /**
  * @desc    Get aggregated dashboard summary for authenticated farmer
@@ -33,79 +102,11 @@ const Activity = require('../models/Activity');
  */
 const getDashboard = async (req, res, next) => {
   try {
-    const userId = req.user.id;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // Start of today
-
-    // Run independent aggregation queries concurrently using Promise.all()
-    const [
-      totalCrops,
-      statusBreakdown,
-      upcomingHarvests,
-      recentActivities,
-      totalExpensesResult
-    ] = await Promise.all([
-      // 1. Total crops count for this farmer
-      Crop.countDocuments({ user: userId }),
-
-      // 2. Count crops grouped by status using MongoDB Aggregation Pipeline
-      Crop.aggregate([
-        { $match: { user: new mongoose.Types.ObjectId(userId) } },
-        { $group: { _id: '$status', count: { $sum: 1 } } }
-      ]),
-
-      // 3. Upcoming harvests: active crops whose harvest date is today or in the future
-      Crop.find({
-        user: userId,
-        status: { $ne: 'harvested' }, // Exclude already harvested crops
-        expectedHarvestDate: { $gte: today }
-      })
-        .sort({ expectedHarvestDate: 1 }) // Chronological order (nearest first)
-        .limit(5),
-
-      // 4. Most recent farming activities
-      Activity.find({ user: userId })
-        .populate('crop', 'name status')
-        .sort({ date: -1, createdAt: -1 })
-        .limit(5),
-
-      // 5. Total operational expenses incurred across all farming activities
-      Activity.aggregate([
-        { $match: { user: new mongoose.Types.ObjectId(userId) } },
-        { $group: { _id: null, totalSpent: { $sum: '$cost' } } }
-      ])
-    ]);
-
-    // Format the status breakdown into a clean key-value object
-    const cropsByStatus = {
-      planned: 0,
-      growing: 0,
-      ready: 0,
-      harvested: 0
-    };
-
-    statusBreakdown.forEach((group) => {
-      if (cropsByStatus.hasOwnProperty(group._id)) {
-        cropsByStatus[group._id] = group.count;
-      }
-    });
-
-    const totalOperationalCost = totalExpensesResult.length > 0
-      ? totalExpensesResult[0].totalSpent
-      : 0;
+    const data = await getDashboardData(req.user.id);
 
     res.status(200).json({
       success: true,
-      data: {
-        summary: {
-          totalCrops,
-          activeCrops: cropsByStatus.growing + cropsByStatus.ready + cropsByStatus.planned,
-          totalOperationalCost: Math.round(totalOperationalCost * 100) / 100
-        },
-        cropsByStatus,
-        upcomingHarvests,
-        recentActivities
-      }
+      data
     });
   } catch (error) {
     next(error);
@@ -113,5 +114,6 @@ const getDashboard = async (req, res, next) => {
 };
 
 module.exports = {
-  getDashboard
+  getDashboard,
+  getDashboardData
 };

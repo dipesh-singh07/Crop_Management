@@ -14,53 +14,48 @@ const errorHandler = (err, req, res, next) => {
   // Log error for developers
   console.error('⚠️ Centralized Error Logged:', err);
 
+  let statusCode = error.statusCode || 500;
+  let message = error.message || 'Internal Server Error';
+
   // Mongoose bad ObjectId (CastError)
   if (err.name === 'CastError') {
-    const message = `Resource not found with id of ${err.value}`;
-    return res.status(404).json({
-      success: false,
-      message
-    });
+    statusCode = 404;
+    message = `Resource not found with id of ${err.value}`;
   }
-
   // Mongoose duplicate key error (code 11000)
-  if (err.code === 11000) {
+  else if (err.code === 11000) {
     const field = Object.keys(err.keyValue || {})[0] || 'field';
-    const message = `Duplicate value entered for '${field}'. Please use another value.`;
-    return res.status(400).json({
-      success: false,
-      message
-    });
+    statusCode = 400;
+    message = `Duplicate value entered for '${field}'. Please use another value.`;
   }
-
   // Mongoose validation error
-  if (err.name === 'ValidationError') {
-    const message = Object.values(err.errors).map(val => val.message).join(', ');
-    return res.status(400).json({
-      success: false,
-      message
-    });
+  else if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = Object.values(err.errors).map((val) => val.message).join(', ');
   }
-
   // JWT errors
-  if (err.name === 'JsonWebTokenError') {
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid authentication token. Please log in again.'
+  else if (err.name === 'JsonWebTokenError') {
+    statusCode = 401;
+    message = 'Invalid authentication token. Please log in again.';
+  } else if (err.name === 'TokenExpiredError') {
+    statusCode = 401;
+    message = 'Authentication token has expired. Please log in again.';
+  }
+
+  const isApi = req.originalUrl && req.originalUrl.startsWith('/api/');
+  if (!isApi && req.accepts('html')) {
+    return res.status(statusCode).render('error', {
+      user: req.user || null,
+      statusCode,
+      message: process.env.NODE_ENV === 'production' && statusCode === 500
+        ? 'Something went wrong on the server. Please try again.'
+        : message
     });
   }
 
-  if (err.name === 'TokenExpiredError') {
-    return res.status(401).json({
-      success: false,
-      message: 'Authentication token has expired. Please log in again.'
-    });
-  }
-
-  // Default server error
-  res.status(error.statusCode || 500).json({
+  res.status(statusCode).json({
     success: false,
-    message: error.message || 'Internal Server Error'
+    message
   });
 };
 

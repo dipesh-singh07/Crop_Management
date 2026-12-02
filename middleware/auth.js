@@ -28,6 +28,14 @@ const User = require('../models/User');
  * =========================================================================
  */
 
+const isApiRequest = (req) => {
+  if (req.originalUrl && req.originalUrl.startsWith('/api/')) {
+    return true;
+  }
+  const accept = req.headers.accept || '';
+  return accept.includes('application/json') && !accept.includes('text/html');
+};
+
 const protect = async (req, res, next) => {
   let token;
 
@@ -45,9 +53,8 @@ const protect = async (req, res, next) => {
   }
 
   // If no token found in either place, deny access
-  if (!token) {
-    // If request accepts HTML (browser page navigation), redirect to /login
-    if (req.accepts('html') && !req.is('json')) {
+  if (!token || token === 'none') {
+    if (!isApiRequest(req)) {
       return res.redirect('/login');
     }
 
@@ -65,7 +72,8 @@ const protect = async (req, res, next) => {
     const user = await User.findById(decoded.id).select('-password');
 
     if (!user) {
-      if (req.accepts('html') && !req.is('json')) {
+      if (!isApiRequest(req)) {
+        res.clearCookie('token');
         return res.redirect('/login');
       }
 
@@ -83,7 +91,8 @@ const protect = async (req, res, next) => {
   } catch (error) {
     console.error('Auth verification error:', error.message);
 
-    if (req.accepts('html') && !req.is('json')) {
+    if (!isApiRequest(req)) {
+      res.clearCookie('token');
       return res.redirect('/login');
     }
 

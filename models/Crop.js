@@ -2,29 +2,25 @@ const mongoose = require('mongoose');
 
 /**
  * =========================================================================
- * CROP MODEL (Crop Entity)
+ * CROP MODEL (FarmCrop Entity - Extended for Smart Crop Planning)
  * =========================================================================
  * 
  * WHAT THIS FILE DOES:
- * Defines the MongoDB schema and model for crops planted and managed by a farmer.
- * It tracks:
- * - Ownership (which farmer owns this crop record).
- * - Basic metadata (crop name, land area).
- * - Key calendar milestones (sowing date, expected harvest date).
- * - Lifecycle status (planned, growing, ready, harvested).
- * - Economic forecast estimates (expected yield per unit area, expected unit price)
- *   for our stretch goal calculator.
+ * Defines the MongoDB schema and model for a farmer's crop cultivation plan.
  * 
- * WHY WE NEED THIS:
- * - Data Integrity: Ensures land areas are positive numbers, required dates are present,
- *   and status only takes valid values.
- * - Strict Authorization/Tenant Isolation: The `user` field links the record directly
- *   to the logged-in farmer.
+ * EXTENSIONS FOR SMART CROP PLANNING:
+ * 1. `cropCatalog`: Links to the agronomic knowledge base (CropCatalog).
+ * 2. `season`: Crop season (Rabi, Kharif, Zaid, Year-round).
+ * 3. `durationDays`: Approximate crop growth duration in days.
+ * 4. `seedRequirement`: Calculated required seed volume (e.g. 5 acres * 45 kg = 225 kg).
+ * 5. `totalEstimatedCost`: Sum of all planned activities/inputs (Seed + Irrigation + Fertilizer + Labour etc.).
+ * 6. `totalActualCost`: Sum of all recorded actual expenses.
+ * 7. Cascade deletion: Deleting a crop automatically cleans up its associated `Activity`
+ *    AND `Expense` records.
  * 
- * HOW IT CONNECTS:
- * - Belongs to `User` via `user` field (One User -> Many Crops).
- * - Has many `Activity` records linked to it (One Crop -> Many Activities).
- * - Used by controllers/cropController.js, dashboardController.js, and views.
+ * BACKWARDS COMPATIBILITY:
+ * All previously existing fields, indexes, and behaviors are preserved 100%.
+ * Custom crop names entered by farmers continue to work seamlessly.
  * =========================================================================
  */
 
@@ -35,15 +31,29 @@ const CropSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Crop must belong to a registered farmer'],
-      index: true // Indexing by user makes fetching all crops for a farmer fast (O(log n))
+      index: true
     },
 
-    // Name of the crop (e.g., "Basmati Rice", "Mustard", "Wheat")
+    // Optional reference to CropCatalog agronomic knowledge base
+    cropCatalog: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CropCatalog',
+      default: null
+    },
+
+    // Name of the crop (e.g., "Wheat", "Basmati Rice", "Mustard")
     name: {
       type: String,
       required: [true, 'Please enter a crop name'],
       trim: true,
       maxlength: [100, 'Crop name cannot exceed 100 characters']
+    },
+
+    // Crop season
+    season: {
+      type: String,
+      enum: ['Rabi', 'Kharif', 'Zaid', 'Year-round', 'Other'],
+      default: 'Rabi'
     },
 
     // Area of land allocated for this crop (e.g., in acres or hectares)
@@ -53,23 +63,45 @@ const CropSchema = new mongoose.Schema(
       min: [0.01, 'Land area must be greater than 0']
     },
 
-    // Date when seeds were sown
+    // Unit of land measurement
+    landUnit: {
+      type: String,
+      enum: {
+        values: ['acres', 'hectares', 'bigha'],
+        message: '{VALUE} is not a supported land unit'
+      },
+      default: 'acres'
+    },
+
+    // Date when seeds were or will be sown
     sowingDate: {
       type: Date,
       required: [true, 'Please provide sowing date']
     },
 
-    // Estimated date when crop will be ready for harvest
+    // Approximate duration in days from sowing to harvest
+    durationDays: {
+      type: Number,
+      default: 120,
+      min: [1, 'Duration must be at least 1 day']
+    },
+
+    // Approximate expected harvest date (Sowing Date + Duration Days)
     expectedHarvestDate: {
       type: Date,
       required: [true, 'Please provide expected harvest date'],
       validate: {
         validator: function (value) {
-          // Harvest date must be on or after the sowing date
           return !this.sowingDate || value >= this.sowingDate;
         },
         message: 'Expected harvest date cannot be earlier than sowing date'
       }
+    },
+
+    // Calculated seed requirement for the entire land area
+    seedRequirement: {
+      quantity: { type: Number, default: 0 },
+      unit: { type: String, default: 'kg' }
     },
 
     // Current lifecycle stage of the crop
@@ -80,7 +112,20 @@ const CropSchema = new mongoose.Schema(
         message: '{VALUE} is not a valid status. Choose planned, growing, ready, or harvested.'
       },
       default: 'planned',
-      index: true // Indexed to make filtering queries like ?status=growing lightning fast
+      index: true
+    },
+
+    // Financial Planning Totals
+    totalEstimatedCost: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    totalActualCost: {
+      type: Number,
+      default: 0,
+      min: 0
     },
 
     // Stretch Goal: Expected yield per unit area (e.g., quintals per acre)
@@ -95,27 +140,52 @@ const CropSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: [0, 'Estimated price per unit cannot be negative']
+    },
+
+    // Actual harvest realization (recorded once crop is harvested)
+    actualHarvestDate: {
+      type: Date,
+      default: null
+    },
+
+    actualYield: {
+      type: Number,
+      default: 0,
+      min: [0, 'Actual yield cannot be negative']
+    },
+
+    actualSellingPrice: {
+      type: Number,
+      default: 0,
+      min: [0, 'Actual selling price cannot be negative']
+    },
+
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: [1000, 'Notes cannot exceed 1000 characters'],
+      default: ''
     }
   },
   {
-    timestamps: true // Tracks createdAt and updatedAt automatically
+    timestamps: true
   }
 );
 
 /**
- * INDEXING FOR SPEED AND ISOLATION:
- * Compound index on user + status allows instant retrieval when a farmer
- * views their dashboard or filters crops by status.
+ * COMPOUND INDEXES FOR MULTI-TENANT QUERY SPEED:
  */
 CropSchema.index({ user: 1, status: 1 });
+CropSchema.index({ user: 1, sowingDate: -1 });
 
 /**
- * PRE-REMOVE / CASCADE DELETION HOOK:
- * When a crop is deleted, we also delete all associated activities
- * to prevent orphaned activity documents from remaining in the database.
+ * CASCADE DELETION HOOK:
+ * When a crop is deleted, also remove all linked activities and expenses
+ * to prevent orphaned records in MongoDB.
  */
 CropSchema.pre('deleteOne', { document: true, query: false }, async function (next) {
   await this.model('Activity').deleteMany({ crop: this._id });
+  await this.model('Expense').deleteMany({ crop: this._id });
   next();
 });
 

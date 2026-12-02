@@ -1,18 +1,41 @@
+<script>
+  (function () {
+    var t = localStorage.getItem('scm-theme');
+    if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+  })();
+</script>
 <nav class="navbar">
   <div class="nav-container">
-    <a href="/dashboard" class="brand">
-      🌱 Smart Crop System
-    </a>
-    <ul class="nav-links">
+    <div class="nav-top">
+      <a href="<%= locals.user ? '/dashboard' : '/login' %>" class="brand">
+        🌱 Smart Crop System
+      </a>
+      <button
+        type="button"
+        id="navToggle"
+        class="nav-toggle"
+        aria-label="Toggle navigation menu"
+        aria-expanded="false"
+      >
+        ☰
+      </button>
+    </div>
+
+    <ul id="navLinks" class="nav-links">
       <% if (locals.user) { %>
-        <li><a href="/dashboard" class="nav-link">Dashboard</a></li>
-        <li><a href="/crops" class="nav-link">My Crops</a></li>
-        <li><a href="/activities" class="nav-link">Activity Logs</a></li>
-        <li><span style="color: var(--gray); font-size: 0.9rem;">🧑‍🌾 <%= user.name %></span></li>
+        <% const p = locals.currentPath || ''; %>
+        <li><a href="/dashboard" class="nav-link <%= p === '/dashboard' ? 'active' : '' %>">Dashboard</a></li>
+        <li><a href="/crops" class="nav-link <%= p.startsWith('/crops') ? 'active' : '' %>">My Crops</a></li>
+        <li><a href="/plan" class="nav-link <%= p.startsWith('/plan') ? 'active' : '' %>">Plan Crop</a></li>
+        <li><a href="/activities" class="nav-link <%= p.startsWith('/activities') ? 'active' : '' %>">Activity Logs</a></li>
+        <li><a href="/expenses" class="nav-link <%= p.startsWith('/expenses') ? 'active' : '' %>">Expenses</a></li>
+        <li><span class="nav-user">🧑‍🌾 <%= user.name %></span></li>
+        <li><button type="button" id="themeToggle" class="btn btn-outline btn-sm">🌙 Dark</button></li>
         <li><a href="/api/auth/logout" class="btn btn-danger btn-sm">Logout</a></li>
       <% } else { %>
         <li><a href="/login" class="nav-link">Login</a></li>
         <li><a href="/register" class="btn btn-primary btn-sm">Register</a></li>
+        <li><button type="button" id="themeToggle" class="btn btn-outline btn-sm">🌙 Dark</button></li>
       <% } %>
     </ul>
   </div>

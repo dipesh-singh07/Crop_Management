@@ -13,9 +13,12 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">Manage Crops</h1>
-        <p class="page-subtitle">Track planting schedules, areas, and lifecycle statuses.</p>
+        <p class="page-subtitle">Track planting schedules, growth progress, budgets, and harvest outcomes.</p>
       </div>
-      <a href="/crops/add" class="btn btn-primary">+ Add New Crop</a>
+      <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+        <a href="/plan" class="btn btn-outline">🧭 Guided Crop Plan</a>
+        <a href="/crops/add" class="btn btn-primary">+ Add Custom Crop</a>
+      </div>
     </div>
 
     <!-- Search & Filter Controls -->
@@ -34,8 +37,15 @@
         <option value="ready" <%= locals.status === 'ready' ? 'selected' : '' %>>Ready for Harvest</option>
         <option value="harvested" <%= locals.status === 'harvested' ? 'selected' : '' %>>Harvested</option>
       </select>
+      <select name="season" class="form-control status-filter" onchange="this.form.submit()">
+        <option value="">All Seasons</option>
+        <option value="Rabi" <%= locals.season === 'Rabi' ? 'selected' : '' %>>Rabi</option>
+        <option value="Kharif" <%= locals.season === 'Kharif' ? 'selected' : '' %>>Kharif</option>
+        <option value="Zaid" <%= locals.season === 'Zaid' ? 'selected' : '' %>>Zaid</option>
+        <option value="Year-round" <%= locals.season === 'Year-round' ? 'selected' : '' %>>Year-round</option>
+      </select>
       <button type="submit" class="btn btn-outline">Filter</button>
-      <% if (locals.search || locals.status) { %>
+      <% if (locals.search || locals.status || locals.season) { %>
         <a href="/crops" class="btn btn-outline" style="color: var(--gray);">Reset</a>
       <% } %>
     </form>
@@ -50,40 +60,63 @@
           <table>
             <thead>
               <tr>
-                <th>Crop Name</th>
-                <th>Land Area</th>
-                <th>Sowing Date</th>
-                <th>Expected Harvest</th>
+                <th>Crop & Season</th>
+                <th>Area</th>
+                <th>Timeline & Progress</th>
                 <th>Status</th>
-                <th>Estimated Yield / Price</th>
+                <th>Budget (Est / Actual)</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               <% crops.forEach(crop => { %>
+                <%
+                  const sowMs = new Date(crop.sowingDate).getTime();
+                  const harvMs = new Date(crop.expectedHarvestDate).getTime();
+                  const totalDays = Math.max(1, Math.round((harvMs - sowMs) / (1000 * 60 * 60 * 24)));
+                  const elapsed = Math.max(0, Math.round((Date.now() - sowMs) / (1000 * 60 * 60 * 24)));
+                  const pct = crop.status === 'harvested' ? 100 : Math.min(100, Math.max(0, Math.round((elapsed / totalDays) * 100)));
+                %>
                 <tr>
-                  <td><strong><%= crop.name %></strong></td>
-                  <td><%= crop.landArea %> units</td>
-                  <td><%= new Date(crop.sowingDate).toLocaleDateString() %></td>
-                  <td><%= new Date(crop.expectedHarvestDate).toLocaleDateString() %></td>
+                  <td>
+                    <a href="/plan/<%= crop._id %>" style="color: var(--primary); font-weight: 700; text-decoration: none;">
+                      <%= crop.name %>
+                    </a>
+                    <div style="font-size: 0.8rem; color: var(--gray);"><%= crop.season || 'Rabi' %></div>
+                  </td>
+                  <td><%= crop.landArea %> <%= crop.landUnit || 'acres' %></td>
+                  <td style="min-width: 190px;">
+                    <div style="font-size: 0.82rem; margin-bottom: 0.3rem;">
+                      <%= new Date(crop.sowingDate).toLocaleDateString() %> → <%= new Date(crop.expectedHarvestDate).toLocaleDateString() %>
+                    </div>
+                    <div class="progress-track" title="<%= pct %>% of growth window">
+                      <div class="progress-fill" style="width: <%= pct %>%;"></div>
+                    </div>
+                  </td>
                   <td><span class="badge badge-<%= crop.status %>"><%= crop.status %></span></td>
                   <td>
-                    <%= crop.estimatedYieldPerUnit || 0 %> units/area <br>
-                    <small style="color: var(--gray);">₹<%= crop.estimatedPricePerUnit || 0 %>/unit</small>
+                    <div>Est: ₹<%= (crop.totalEstimatedCost || 0).toLocaleString() %></div>
+                    <small style="color: var(--gray);">Spent: ₹<%= (crop.totalActualCost || 0).toLocaleString() %></small>
                   </td>
                   <td>
-                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                    <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
+                      <a href="/plan/<%= crop._id %>" class="btn btn-primary btn-sm" title="View Plan, Checklist & Budget">
+                        📋 Plan
+                      </a>
                       <button
+                        type="button"
                         class="btn btn-outline btn-sm"
-                        onclick="viewCropEstimate('<%= crop._id %>')"
+                        data-estimate-crop="<%= crop._id %>"
                         title="Calculate Yield & Profit"
                       >
                         📊 Estimate
                       </button>
                       <a href="/crops/<%= crop._id %>/edit" class="btn btn-outline btn-sm">Edit</a>
                       <button
+                        type="button"
                         class="btn btn-danger btn-sm"
-                        onclick="deleteCrop('<%= crop._id %>', '<%= crop.name %>')"
+                        data-delete-crop="<%= crop._id %>"
+                        data-crop-name="<%= crop.name %>"
                       >
                         Delete
                       </button>
@@ -95,8 +128,11 @@
           </table>
         <% } else { %>
           <div style="padding: 3rem; text-align: center; color: var(--gray);">
-            <p style="font-size: 1.1rem; margin-bottom: 1rem;">No crops found matching your criteria.</p>
-            <a href="/crops/add" class="btn btn-primary">+ Add Your First Crop</a>
+            <p style="font-size: 1.05rem; margin-bottom: 1rem;">No crops found matching your criteria.</p>
+            <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+              <a href="/plan" class="btn btn-primary">🧭 Plan from Crop Catalog</a>
+              <a href="/crops/add" class="btn btn-outline">+ Add Custom Crop</a>
+            </div>
           </div>
         <% } %>
       </div>

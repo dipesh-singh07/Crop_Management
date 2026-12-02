@@ -22,6 +22,7 @@ const {
   getActivities,
   getActivity,
   updateActivity,
+  updateActivityStatus,
   deleteActivity
 } = require('../controllers/activityController');
 
@@ -34,6 +35,9 @@ router.use(protect);
 router.route('/')
   .post(createActivity)  // Log a new activity
   .get(getActivities);   // Retrieve activities (supports ?cropId= and ?type=)
+
+// Status toggle endpoint: /api/activities/:id/status
+router.patch('/:id/status', updateActivityStatus);
 
 // Individual item endpoints: /api/activities/:id
 router.route('/:id')

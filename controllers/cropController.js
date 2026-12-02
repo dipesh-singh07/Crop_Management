@@ -1,6 +1,7 @@
 const Crop = require('../models/Crop');
 const Activity = require('../models/Activity');
-const { calculateCropEstimates } = require('../utils/calculator');
+const Expense = require('../models/Expense');
+const { calculateCropEstimates, computeCropBudgetSummary } = require('../utils/calculator');
 
 /**
  * =========================================================================
@@ -33,12 +34,15 @@ const createCrop = async (req, res, next) => {
   try {
     const {
       name,
+      season,
       landArea,
+      landUnit,
       sowingDate,
       expectedHarvestDate,
       status,
       estimatedYieldPerUnit,
-      estimatedPricePerUnit
+      estimatedPricePerUnit,
+      notes
     } = req.body;
 
     // 1. Validate required fields
@@ -50,23 +54,37 @@ const createCrop = async (req, res, next) => {
     }
 
     // 2. Validate dates order
-    if (new Date(expectedHarvestDate) < new Date(sowingDate)) {
+    const sowing = new Date(sowingDate);
+    const harvest = new Date(expectedHarvestDate);
+    if (isNaN(sowing.getTime()) || isNaN(harvest.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide valid sowing and expected harvest dates'
+      });
+    }
+    if (harvest < sowing) {
       return res.status(400).json({
         success: false,
         message: 'Expected harvest date cannot be earlier than sowing date'
       });
     }
 
+    const durationDays = Math.max(1, Math.round((harvest - sowing) / (1000 * 60 * 60 * 24)));
+
     // 3. Create crop record associated directly with authenticated user
     const crop = await Crop.create({
       user: req.user.id, // Enforces ownership from JWT session
-      name,
-      landArea,
-      sowingDate,
-      expectedHarvestDate,
+      name: name.trim(),
+      season: season || 'Rabi',
+      landArea: Number(landArea),
+      landUnit: landUnit || req.user.preferredLandUnit || 'acres',
+      sowingDate: sowing,
+      durationDays,
+      expectedHarvestDate: harvest,
       status: status || 'planned',
-      estimatedYieldPerUnit: estimatedYieldPerUnit || 0,
-      estimatedPricePerUnit: estimatedPricePerUnit || 0
+      estimatedYieldPerUnit: Number(estimatedYieldPerUnit) || 0,
+      estimatedPricePerUnit: Number(estimatedPricePerUnit) || 0,
+      notes: notes ? notes.trim() : ''
     });
 
     res.status(201).json({
@@ -166,23 +184,58 @@ const updateCrop = async (req, res, next) => {
     }
 
     // 2. Validate dates if both or either are being updated
-    const newSowingDate = req.body.sowingDate || crop.sowingDate;
-    const newHarvestDate = req.body.expectedHarvestDate || crop.expectedHarvestDate;
+    const newSowingDate = req.body.sowingDate ? new Date(req.body.sowingDate) : crop.sowingDate;
+    const newHarvestDate = req.body.expectedHarvestDate ? new Date(req.body.expectedHarvestDate) : crop.expectedHarvestDate;
 
-    if (new Date(newHarvestDate) < new Date(newSowingDate)) {
+    if (isNaN(newSowingDate.getTime()) || isNaN(newHarvestDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid date format provided'
+      });
+    }
+
+    if (newHarvestDate < newSowingDate) {
       return res.status(400).json({
         success: false,
         message: 'Expected harvest date cannot be earlier than sowing date'
       });
     }
 
-    // 3. Update document with schema validators enforced
-    crop = await Crop.findByIdAndUpdate(
-      req.params.id,
-      { $set: req.body },
+    // 3. Whitelist allowed fields (prevents mass-assignment of user/totals)
+    const allowedFields = [
+      'name',
+      'season',
+      'landArea',
+      'landUnit',
+      'sowingDate',
+      'expectedHarvestDate',
+      'status',
+      'estimatedYieldPerUnit',
+      'estimatedPricePerUnit',
+      'actualHarvestDate',
+      'actualYield',
+      'actualSellingPrice',
+      'notes'
+    ];
+    const updates = {};
+    allowedFields.forEach((field) => {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    });
+    if (req.body.sowingDate || req.body.expectedHarvestDate) {
+      updates.durationDays = Math.max(1, Math.round((newHarvestDate - newSowingDate) / (1000 * 60 * 60 * 24)));
+    }
+    if (updates.status === 'harvested' && !updates.actualHarvestDate && !crop.actualHarvestDate) {
+      updates.actualHarvestDate = new Date();
+    }
+
+    crop = await Crop.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      { $set: updates },
       {
-        new: true, // Returns the updated document
-        runValidators: true // Enforces Mongoose schema validations on update
+        new: true,
+        runValidators: true
       }
     );
 
@@ -251,20 +304,23 @@ const getCropEstimate = async (req, res, next) => {
       });
     }
 
-    // 2. Aggregate all recorded operational activity costs (irrigation, fertilizer, pest-control)
-    const activities = await Activity.find({
-      crop: crop._id,
-      user: req.user.id
-    });
+    // 2. Aggregate unified actual and planned costs (avoiding double counting)
+    const [activities, expenses] = await Promise.all([
+      Activity.find({ crop: crop._id, user: req.user.id }),
+      Expense.find({ crop: crop._id, user: req.user.id })
+    ]);
 
-    const totalActivityCosts = activities.reduce((sum, item) => sum + (item.cost || 0), 0);
+    const budget = computeCropBudgetSummary(activities, expenses);
 
     // 3. Perform calculation using our clean calculator utility
     const calculation = calculateCropEstimates(
       crop.landArea,
       crop.estimatedYieldPerUnit,
       crop.estimatedPricePerUnit,
-      totalActivityCosts
+      budget.totalActual,
+      budget.totalEstimated,
+      crop.actualYield,
+      crop.actualSellingPrice
     );
 
     res.status(200).json({
@@ -272,7 +328,8 @@ const getCropEstimate = async (req, res, next) => {
       crop: {
         id: crop._id,
         name: crop.name,
-        status: crop.status
+        status: crop.status,
+        landUnit: crop.landUnit || 'acres'
       },
       estimate: calculation
     });

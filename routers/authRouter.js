@@ -22,7 +22,8 @@ const {
   register,
   login,
   logout,
-  getMe
+  getMe,
+  updateProfile
 } = require('../controllers/authController');
 
 const { protect } = require('../middleware/auth');
@@ -37,5 +38,6 @@ router.get('/logout', logout);
 
 // Private Routes (Requires valid JWT token)
 router.get('/me', protect, getMe);
+router.put('/profile', protect, updateProfile);
 
 module.exports = router;

@@ -11,23 +11,48 @@
 
   <div class="container">
     <div class="form-card">
-      <h2 style="margin-bottom: 0.5rem;">✏️ Edit Crop: <%= crop.name %></h2>
-      <p style="color: var(--gray); margin-bottom: 1.5rem;">Update crop details, lifecycle status, or financial projections.</p>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+        <h2>✏️ Edit Crop: <%= crop.name %></h2>
+        <a href="/plan/<%= crop._id %>" class="btn btn-outline btn-sm">📋 View Crop Plan</a>
+      </div>
+      <p style="color: var(--gray); margin-bottom: 1.5rem;">Update crop details, lifecycle status, projections, or actual harvest results.</p>
 
       <% if (locals.error) { %>
         <div class="alert alert-danger"><%= error %></div>
       <% } %>
 
       <form action="/crops/<%= crop._id %>/edit" method="POST">
-        <div class="form-group">
-          <label class="form-label" for="name">Crop Name *</label>
-          <input type="text" id="name" name="name" class="form-control" value="<%= crop.name %>" required>
-        </div>
-
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label" for="landArea">Land Area (Acres/Hectares) *</label>
+            <label class="form-label" for="name">Crop Name *</label>
+            <input type="text" id="name" name="name" class="form-control" value="<%= crop.name %>" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="season">Season</label>
+            <select id="season" name="season" class="form-control">
+              <option value="Rabi" <%= crop.season === 'Rabi' ? 'selected' : '' %>>Rabi</option>
+              <option value="Kharif" <%= crop.season === 'Kharif' ? 'selected' : '' %>>Kharif</option>
+              <option value="Zaid" <%= crop.season === 'Zaid' ? 'selected' : '' %>>Zaid</option>
+              <option value="Year-round" <%= crop.season === 'Year-round' ? 'selected' : '' %>>Year-round</option>
+              <option value="Other" <%= crop.season === 'Other' ? 'selected' : '' %>>Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label class="form-label" for="landArea">Land Area *</label>
             <input type="number" step="0.01" id="landArea" name="landArea" class="form-control" value="<%= crop.landArea %>" required min="0.01">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="landUnit">Unit</label>
+            <select id="landUnit" name="landUnit" class="form-control">
+              <option value="acres" <%= (crop.landUnit || 'acres') === 'acres' ? 'selected' : '' %>>Acres</option>
+              <option value="hectares" <%= crop.landUnit === 'hectares' ? 'selected' : '' %>>Hectares</option>
+              <option value="bigha" <%= crop.landUnit === 'bigha' ? 'selected' : '' %>>Bigha</option>
+            </select>
           </div>
 
           <div class="form-group">
@@ -49,7 +74,7 @@
               id="sowingDate"
               name="sowingDate"
               class="form-control"
-              value="<%= new Date(crop.sowingDate).toISOString().split('T')[0] %>"
+              value="<%= crop.sowingDate ? new Date(crop.sowingDate).toISOString().split('T')[0] : '' %>"
               required
             >
           </div>
@@ -61,25 +86,56 @@
               id="expectedHarvestDate"
               name="expectedHarvestDate"
               class="form-control"
-              value="<%= new Date(crop.expectedHarvestDate).toISOString().split('T')[0] %>"
+              value="<%= crop.expectedHarvestDate ? new Date(crop.expectedHarvestDate).toISOString().split('T')[0] : '' %>"
               required
             >
           </div>
         </div>
 
-        <div style="background-color: var(--gray-light); padding: 1rem; border-radius: var(--radius); margin: 1.5rem 0;">
-          <h4 style="font-size: 0.95rem; margin-bottom: 0.5rem; color: var(--dark);">📈 Yield & Profit Estimator</h4>
+        <div class="catalog-preview-box">
+          <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">📈 Estimated Projections</h4>
           <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="estimatedYieldPerUnit">Expected Yield Per Unit Area</label>
-              <input type="number" step="0.1" id="estimatedYieldPerUnit" name="estimatedYieldPerUnit" class="form-control" value="<%= crop.estimatedYieldPerUnit %>">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="estimatedYieldPerUnit">Expected Yield / Area Unit</label>
+              <input type="number" step="0.1" min="0" id="estimatedYieldPerUnit" name="estimatedYieldPerUnit" class="form-control" value="<%= crop.estimatedYieldPerUnit || 0 %>">
             </div>
 
-            <div class="form-group">
-              <label class="form-label" for="estimatedPricePerUnit">Expected Selling Price (₹ / unit)</label>
-              <input type="number" step="0.1" id="estimatedPricePerUnit" name="estimatedPricePerUnit" class="form-control" value="<%= crop.estimatedPricePerUnit %>">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="estimatedPricePerUnit">Expected Price (₹ / unit)</label>
+              <input type="number" step="0.1" min="0" id="estimatedPricePerUnit" name="estimatedPricePerUnit" class="form-control" value="<%= crop.estimatedPricePerUnit || 0 %>">
             </div>
           </div>
+        </div>
+
+        <div class="catalog-preview-box">
+          <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">🌾 Actual Harvest Realization (Once Harvested)</h4>
+          <div class="form-row-3">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="actualHarvestDate">Actual Harvest Date</label>
+              <input
+                type="date"
+                id="actualHarvestDate"
+                name="actualHarvestDate"
+                class="form-control"
+                value="<%= crop.actualHarvestDate ? new Date(crop.actualHarvestDate).toISOString().split('T')[0] : '' %>"
+              >
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="actualYield">Total Harvested Yield</label>
+              <input type="number" step="0.1" min="0" id="actualYield" name="actualYield" class="form-control" value="<%= crop.actualYield || 0 %>">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="actualSellingPrice">Selling Price (₹ / unit)</label>
+              <input type="number" step="0.1" min="0" id="actualSellingPrice" name="actualSellingPrice" class="form-control" value="<%= crop.actualSellingPrice || 0 %>">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="notes">Field / Variety Notes</label>
+          <textarea id="notes" name="notes" rows="2" class="form-control"><%= crop.notes || '' %></textarea>
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center;">

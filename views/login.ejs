@@ -24,7 +24,7 @@
       <form action="/login" method="POST">
         <div class="form-group">
           <label class="form-label" for="email">Email Address <span style="color: var(--danger);">*</span></label>
-          <input type="email" id="email" name="email" class="form-control" placeholder="ramesh@farm.com" required>
+          <input type="email" id="email" name="email" class="form-control" placeholder="ramesh@farm.com" value="<%= (locals.formData && formData.email) || '' %>" required>
         </div>
 
         <div class="form-group">

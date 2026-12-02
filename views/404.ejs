@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 Page Not Found — Smart Crop Management</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <div class="container">
+    <div class="form-card" style="text-align: center; max-width: 520px;">
+      <div style="font-size: 3rem; margin-bottom: 0.75rem;">🌾</div>
+      <h1 style="font-size: 2rem; margin-bottom: 0.5rem;">404 — Page Not Found</h1>
+      <p style="color: var(--gray); margin-bottom: 1.5rem;">
+        The field or page you are looking for doesn't exist or may have moved.
+      </p>
+      <a href="<%= locals.user ? '/dashboard' : '/login' %>" class="btn btn-primary">
+        <%= locals.user ? 'Return to Dashboard' : 'Go to Login' %>
+      </a>
+    </div>
+  </div>
+
+  <%- include('partials/footer') %>

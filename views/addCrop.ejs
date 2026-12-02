@@ -11,32 +11,59 @@
 
   <div class="container">
     <div class="form-card">
-      <h2 style="margin-bottom: 0.5rem;">🌱 Add New Crop</h2>
-      <p style="color: var(--gray); margin-bottom: 1.5rem;">Enter planting specifications and milestone dates.</p>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+        <h2>🌱 Add New Crop</h2>
+        <a href="/plan" class="btn btn-outline btn-sm">🧭 Use Smart Crop Planner</a>
+      </div>
+      <p style="color: var(--gray); margin-bottom: 1.5rem;">Enter planting specifications, land area, and milestone dates.</p>
 
       <% if (locals.error) { %>
         <div class="alert alert-danger"><%= error %></div>
       <% } %>
 
+      <% const fd = locals.formData || {}; %>
       <form action="/crops/add" method="POST">
-        <div class="form-group">
-          <label class="form-label" for="name">Crop Name *</label>
-          <input type="text" id="name" name="name" class="form-control" placeholder="e.g. Basmati Rice, Wheat, Mustard" required>
-        </div>
-
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label" for="landArea">Land Area (Acres/Hectares) *</label>
-            <input type="number" step="0.01" id="landArea" name="landArea" class="form-control" placeholder="e.g. 2.5" required min="0.01">
+            <label class="form-label" for="name">Crop Name *</label>
+            <input type="text" id="name" name="name" class="form-control" placeholder="e.g. Basmati Rice, Wheat, Mustard" value="<%= fd.name || '' %>" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="season">Season</label>
+            <select id="season" name="season" class="form-control">
+              <option value="Rabi" <%= (fd.season || 'Rabi') === 'Rabi' ? 'selected' : '' %>>Rabi (Winter)</option>
+              <option value="Kharif" <%= fd.season === 'Kharif' ? 'selected' : '' %>>Kharif (Monsoon)</option>
+              <option value="Zaid" <%= fd.season === 'Zaid' ? 'selected' : '' %>>Zaid (Summer)</option>
+              <option value="Year-round" <%= fd.season === 'Year-round' ? 'selected' : '' %>>Year-round</option>
+              <option value="Other" <%= fd.season === 'Other' ? 'selected' : '' %>>Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label class="form-label" for="landArea">Land Area *</label>
+            <input type="number" step="0.01" id="landArea" name="landArea" class="form-control" placeholder="e.g. 2.5" value="<%= fd.landArea || '' %>" required min="0.01">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="landUnit">Unit</label>
+            <% const defUnit = fd.landUnit || (user && user.preferredLandUnit) || 'acres'; %>
+            <select id="landUnit" name="landUnit" class="form-control">
+              <option value="acres" <%= defUnit === 'acres' ? 'selected' : '' %>>Acres</option>
+              <option value="hectares" <%= defUnit === 'hectares' ? 'selected' : '' %>>Hectares</option>
+              <option value="bigha" <%= defUnit === 'bigha' ? 'selected' : '' %>>Bigha</option>
+            </select>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="status">Current Status</label>
             <select id="status" name="status" class="form-control">
-              <option value="planned" selected>Planned</option>
-              <option value="growing">Growing</option>
-              <option value="ready">Ready for Harvest</option>
-              <option value="harvested">Harvested</option>
+              <option value="planned" <%= (fd.status || 'planned') === 'planned' ? 'selected' : '' %>>Planned</option>
+              <option value="growing" <%= fd.status === 'growing' ? 'selected' : '' %>>Growing</option>
+              <option value="ready" <%= fd.status === 'ready' ? 'selected' : '' %>>Ready for Harvest</option>
+              <option value="harvested" <%= fd.status === 'harvested' ? 'selected' : '' %>>Harvested</option>
             </select>
           </div>
         </div>
@@ -44,31 +71,35 @@
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="sowingDate">Sowing Date *</label>
-            <input type="date" id="sowingDate" name="sowingDate" class="form-control" required>
+            <input type="date" id="sowingDate" name="sowingDate" class="form-control" value="<%= fd.sowingDate || '' %>" required>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="expectedHarvestDate">Expected Harvest Date *</label>
-            <input type="date" id="expectedHarvestDate" name="expectedHarvestDate" class="form-control" required>
+            <input type="date" id="expectedHarvestDate" name="expectedHarvestDate" class="form-control" value="<%= fd.expectedHarvestDate || '' %>" required>
           </div>
         </div>
 
-        <!-- Stretch Goal Inputs -->
-        <div style="background-color: var(--gray-light); padding: 1rem; border-radius: var(--radius); margin: 1.5rem 0;">
-          <h4 style="font-size: 0.95rem; margin-bottom: 0.5rem; color: var(--dark);">📈 Yield & Profit Estimator (Stretch Goal)</h4>
-          <p style="font-size: 0.85rem; color: var(--gray); margin-bottom: 1rem;">Provide estimates to forecast production volume and financial returns.</p>
-          
+        <div class="catalog-preview-box">
+          <h4 style="font-size: 0.95rem; margin-bottom: 0.35rem;">📈 Yield & Profit Estimator</h4>
+          <p style="font-size: 0.83rem; color: var(--gray); margin-bottom: 0.9rem;">Optional: enter expected yield and market price to project revenue.</p>
+
           <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="estimatedYieldPerUnit">Expected Yield Per Unit Area</label>
-              <input type="number" step="0.1" id="estimatedYieldPerUnit" name="estimatedYieldPerUnit" class="form-control" placeholder="e.g. 25 quintals/acre" value="0">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="estimatedYieldPerUnit">Expected Yield / Area Unit</label>
+              <input type="number" step="0.1" min="0" id="estimatedYieldPerUnit" name="estimatedYieldPerUnit" class="form-control" placeholder="e.g. 22 quintals/acre" value="<%= fd.estimatedYieldPerUnit || 0 %>">
             </div>
 
-            <div class="form-group">
-              <label class="form-label" for="estimatedPricePerUnit">Expected Selling Price (₹ / unit)</label>
-              <input type="number" step="0.1" id="estimatedPricePerUnit" name="estimatedPricePerUnit" class="form-control" placeholder="e.g. ₹2200 per quintal" value="0">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="estimatedPricePerUnit">Expected Selling Price (₹ / yield unit)</label>
+              <input type="number" step="0.1" min="0" id="estimatedPricePerUnit" name="estimatedPricePerUnit" class="form-control" placeholder="e.g. 2200" value="<%= fd.estimatedPricePerUnit || 0 %>">
             </div>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="notes">Field / Variety Notes (optional)</label>
+          <textarea id="notes" name="notes" rows="2" class="form-control" placeholder="e.g. North plot near tube well, variety HD-2967"><%= fd.notes || '' %></textarea>
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center;">

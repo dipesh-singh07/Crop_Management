@@ -1,26 +1,20 @@
 const Activity = require('../models/Activity');
 const Crop = require('../models/Crop');
+const { syncCropTotals } = require('../utils/calculator');
 
 /**
  * =========================================================================
- * ACTIVITY CONTROLLER (controllers/activityController.js)
+ * ACTIVITY CONTROLLER (controllers/activityController.js - Extended)
  * =========================================================================
  * 
  * WHAT THIS FILE DOES:
- * Handles CRUD operations for farming activities (irrigation, fertilizer, pest-control).
- * 
- * WHY WE NEED THIS:
- * - Activity records represent real-world work done on a crop.
- * - Enforces relational integrity: An activity can ONLY be logged for a crop that
- *   actually exists and belongs to the authenticated farmer.
- * - Tracks input costs and quantities for operational auditing and financial calculations.
- * 
- * RELATIONAL VERIFICATION WORKFLOW:
- * Before creating or updating an activity:
- * 1. Read the provided `crop` ID.
- * 2. Look up the crop in MongoDB with: `{ _id: cropId, user: req.user.id }`.
- * 3. If no matching crop exists, immediately reject with HTTP 404.
- * 4. Only if the crop is verified as belonging to this farmer do we proceed.
+ * Handles CRUD and status updates for farming activities:
+ * 1. createActivity: Logs an ad-hoc or scheduled activity.
+ * 2. getActivities: Lists activities with filters (?cropId, ?type, ?status, ?category).
+ * 3. getActivity: Fetches single activity details.
+ * 4. updateActivity: Updates activity fields, status, or costs.
+ * 5. updateActivityStatus: Quick toggle for pending/completed/skipped.
+ * 6. deleteActivity: Deletes an activity.
  * =========================================================================
  */
 
@@ -31,17 +25,31 @@ const Crop = require('../models/Crop');
  */
 const createActivity = async (req, res, next) => {
   try {
-    const { crop: cropId, type, description, quantity, cost, date } = req.body;
+    const {
+      crop: cropId,
+      type,
+      title,
+      category,
+      stage,
+      description,
+      quantity,
+      cost,
+      estimatedCost,
+      actualCost,
+      scheduledDate,
+      date,
+      status
+    } = req.body;
 
     // 1. Validate required inputs
     if (!cropId || !type) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide both crop ID and activity type (irrigation, fertilizer, pest-control)'
+        message: 'Please provide both crop ID and activity type'
       });
     }
 
-    // 2. CRITICAL SECURITY CHECK: Verify the crop exists AND belongs to THIS logged-in farmer
+    // 2. CRITICAL SECURITY CHECK: Verify crop exists and belongs to authenticated farmer
     const crop = await Crop.findOne({
       _id: cropId,
       user: req.user.id
@@ -54,19 +62,31 @@ const createActivity = async (req, res, next) => {
       });
     }
 
-    // 3. Create the activity linked to both farmer and crop
+    // 3. Create activity
+    const parsedCost = Number(cost !== undefined ? cost : actualCost) || 0;
     const activity = await Activity.create({
       user: req.user.id,
       crop: crop._id,
+      title: title || '',
+      category: category || 'other',
       type,
+      stage: stage || 'General',
       description: description || '',
-      quantity: quantity || 0,
-      cost: cost || 0,
-      date: date || Date.now()
+      quantity: Number(quantity) || 0,
+      unit: req.body.unit || '',
+      cost: parsedCost,
+      estimatedCost: Number(estimatedCost) || 0,
+      actualCost: parsedCost,
+      scheduledDate: scheduledDate || date || Date.now(),
+      date: date || scheduledDate || Date.now(),
+      status: status || (parsedCost > 0 && !status ? 'completed' : 'pending'),
+      isSelected: true
     });
 
-    // Populate crop basic info in response for instant UI rendering
-    await activity.populate('crop', 'name status landArea');
+    await syncCropTotals(crop._id, req.user.id);
+
+    // Populate crop basic info in response
+    await activity.populate('crop', 'name status landArea landUnit');
 
     res.status(201).json({
       success: true,
@@ -79,33 +99,28 @@ const createActivity = async (req, res, next) => {
 };
 
 /**
- * @desc    Get all activities for the logged-in farmer (Supports filtering by crop and type)
+ * @desc    Get all activities for the logged-in farmer
  * @route   GET /api/activities
  * @access  Private
  * 
  * QUERY PARAMETERS:
- * - ?cropId=64a1... (Filter activities for a specific crop)
- * - ?type=fertilizer (Filter by activity type)
+ * - ?cropId=...   (Filter by crop)
+ * - ?type=...     (Filter by type)
+ * - ?status=...   (Filter by status: pending, completed, skipped)
+ * - ?category=... (Filter by category: irrigation, fertilizer, labour, etc.)
  */
 const getActivities = async (req, res, next) => {
   try {
-    // 1. Tenant boundary: only fetch activities logged by THIS farmer
     const query = { user: req.user.id };
 
-    // 2. Filter by crop if provided
-    if (req.query.cropId) {
-      query.crop = req.query.cropId;
-    }
+    if (req.query.cropId) query.crop = req.query.cropId;
+    if (req.query.type) query.type = req.query.type.toLowerCase();
+    if (req.query.status) query.status = req.query.status.toLowerCase();
+    if (req.query.category) query.category = req.query.category.toLowerCase();
 
-    // 3. Filter by activity type if provided
-    if (req.query.type) {
-      query.type = req.query.type.toLowerCase();
-    }
-
-    // 4. Execute query with crop population, sorted by date (newest first)
     const activities = await Activity.find(query)
       .populate('crop', 'name status landArea')
-      .sort({ date: -1, createdAt: -1 });
+      .sort({ scheduledDate: 1, date: -1 });
 
     res.status(200).json({
       success: true,
@@ -152,7 +167,6 @@ const getActivity = async (req, res, next) => {
  */
 const updateActivity = async (req, res, next) => {
   try {
-    // 1. Check if activity exists and belongs to the farmer
     let activity = await Activity.findOne({
       _id: req.params.id,
       user: req.user.id
@@ -165,7 +179,7 @@ const updateActivity = async (req, res, next) => {
       });
     }
 
-    // 2. If client is updating the crop link, verify the new crop also belongs to this farmer
+    // If changing crop, verify ownership of new crop
     if (req.body.crop && req.body.crop.toString() !== activity.crop.toString()) {
       const cropExists = await Crop.findOne({
         _id: req.body.crop,
@@ -180,19 +194,101 @@ const updateActivity = async (req, res, next) => {
       }
     }
 
-    // 3. Update activity with validation
-    activity = await Activity.findByIdAndUpdate(
-      req.params.id,
-      { $set: req.body },
+    // Whitelist allowed fields to prevent mass assignment
+    const allowedFields = [
+      'crop',
+      'title',
+      'category',
+      'type',
+      'stage',
+      'description',
+      'quantity',
+      'unit',
+      'scheduledDate',
+      'date',
+      'status',
+      'estimatedCost',
+      'actualCost',
+      'cost',
+      'isSelected'
+    ];
+    const updates = {};
+    allowedFields.forEach((field) => {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    });
+
+    if (updates.cost !== undefined && updates.actualCost === undefined) {
+      updates.actualCost = Number(updates.cost) || 0;
+    } else if (updates.actualCost !== undefined && updates.cost === undefined) {
+      updates.cost = Number(updates.actualCost) || 0;
+    }
+
+    const previousCropId = activity.crop;
+    activity = await Activity.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      { $set: updates },
       {
         new: true,
         runValidators: true
       }
     ).populate('crop', 'name status');
 
+    await syncCropTotals(activity.crop._id || activity.crop, req.user.id);
+    if (String(previousCropId) !== String(activity.crop._id || activity.crop)) {
+      await syncCropTotals(previousCropId, req.user.id);
+    }
+
     res.status(200).json({
       success: true,
       message: 'Activity updated successfully',
+      data: activity
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Quick toggle activity status (pending, completed, skipped)
+ * @route   PATCH /api/activities/:id/status
+ * @access  Private
+ */
+const updateActivityStatus = async (req, res, next) => {
+  try {
+    const { status, actualCost } = req.body;
+    if (!status || !['pending', 'completed', 'skipped'].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid status required: pending, completed, or skipped'
+      });
+    }
+
+    const updateFields = { status };
+    if (actualCost !== undefined && !isNaN(parseFloat(actualCost))) {
+      updateFields.actualCost = parseFloat(actualCost);
+      updateFields.cost = parseFloat(actualCost);
+    }
+    if (status === 'completed') {
+      updateFields.date = new Date();
+    }
+
+    const activity = await Activity.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      { $set: updateFields },
+      { new: true, runValidators: true }
+    );
+
+    if (!activity) {
+      return res.status(404).json({ success: false, message: 'Activity not found' });
+    }
+
+    await syncCropTotals(activity.crop, req.user.id);
+
+    res.status(200).json({
+      success: true,
+      message: `Activity marked as ${status}`,
       data: activity
     });
   } catch (error) {
@@ -219,7 +315,9 @@ const deleteActivity = async (req, res, next) => {
       });
     }
 
+    const cropId = activity.crop;
     await activity.deleteOne();
+    await syncCropTotals(cropId, req.user.id);
 
     res.status(200).json({
       success: true,
@@ -235,5 +333,6 @@ module.exports = {
   getActivities,
   getActivity,
   updateActivity,
+  updateActivityStatus,
   deleteActivity
 };

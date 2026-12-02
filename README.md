@@ -1,96 +1,168 @@
-# 🌱 Smart Crop Management System — Backend & Web App
+# 🌱 Smart Crop Management System
 
-A production-structured, beginner-friendly Node.js/Express and MongoDB backend for farmers to digitally manage crops, track field operations, monitor harvests, and forecast yields and profits.
+A full-stack Node.js, Express, MongoDB, and EJS web application for farmers to plan crop cycles, manage field activities, monitor expenses vs budgets, estimate yields and profits, and check weather-based field insights.
 
-Built using the clean layered architecture from the **Blinkit Clone**:
+Built with the clean layered MVC architecture:
 ```
-Client ──► Router ──► Middleware (Auth/Error) ──► Controller ──► Model ──► MongoDB Atlas
+Client ──► Router ──► Middleware (Auth / Error) ──► Controller ──► Model ──► MongoDB
 ```
+
+---
+
+## ✨ Features
+
+### 1. Farmer Authentication & Tenant Isolation
+- **Registration & Login:** Password hashing with `bcryptjs` and stateless JWT sessions stored in HTTP-only cookies (`SameSite=lax`) or `Authorization: Bearer <token>` headers.
+- **Strict Data Isolation:** Every crop, activity, plan, and expense query is scoped to `{ user: req.user.id }`.
+- **Profile Preferences:** Supports saving farm location (for weather insights) and preferred land measurement unit (`acres`, `hectares`, `bigha`).
+
+### 2. Smart Crop Planning & Agronomic Catalog (`/plan` & `/plan/:cropId`)
+- **Reference Crop Knowledge Base:** Auto-seeds reference profiles (`Wheat`, `Rice (Paddy)`, `Maize (Corn)`, `Mustard`, `Potato`, `Tomato`) with season, suitable soil types, water requirements, seed rates, irrigation milestones, fertilizer schedules, and pest/disease watchlists.
+- **Season & Soil Filtering:** Narrow down reference crops by season (`Rabi`, `Kharif`, `Zaid`, `Year-round`) and soil type.
+- **Automated Schedule & Budget Generation:** Converts `acres`, `hectares`, or `bigha` to acre-equivalents, computes approximate seed requirements and harvest dates, and generates a customizable milestone activity checklist with estimated costs.
+- **Interactive Plan Workspace:** Include/exclude milestones, adjust scheduled dates and estimated costs, mark tasks `completed` / `pending` / `skipped`, and inspect reference irrigation, fertilizer, and pest management schedules.
+- *Note:* All catalog metrics are approximate reference baselines and carry explicit disclaimers; actual farm requirements depend on local climate, seed variety, and soil testing.
+
+### 3. Crop Inventory & Yield/Profit Estimator (`/crops`)
+- **Full Crop CRUD:** Add, search, filter (by status and season), edit, and delete crops (cascading deletion removes linked activities and expenses).
+- **Growth Progress & Harvest Realization:** Tracks elapsed growth days, expected harvest window, and optional actual harvest date, realized yield, and selling price.
+- **Yield & Profit Estimator Modal:** Calculates projected total yield, gross revenue, planned vs actual expenses, and projected/realized net profit.
+
+### 4. Farming Activity Logbook (`/activities`)
+- **9 Supported Activity Types:** `irrigation`, `fertilizer`, `pest-control`, `land-preparation`, `seed-treatment`, `sowing`, `weed-management`, `harvest`, and `other`.
+- **Quick Status Updates:** Filter by crop, type, or status and mark pending tasks complete with one click (`PATCH /api/activities/:id/status`).
+
+### 5. Farm Expense Ledger & Budget Variance (`/expenses`)
+- **Categorized Expense Tracking:** Record actual outlays across `seeds`, `irrigation`, `fertilizer`, `labour`, `pest-control`, `machinery`, and `other`, optionally linked to a crop activity and receipt number.
+- **Unified Cost Synchronization:** Automatically keeps `Activity.actualCost`, `Crop.totalActualCost`, and Dashboard totals synchronized without double-counting linked expenses and activities.
+
+### 6. Farmer Dashboard & Live Weather Insights (`/dashboard`)
+- **Summary KPIs & Visual Breakdowns:** Total crops and acre-equivalent area, active crops, pending/overdue tasks, planned budget vs actual spending, crop lifecycle progress bars, and category-wise budget comparison charts.
+- **Upcoming Tasks & Harvests:** Highlights pending/overdue tasks due within 7 days and active crops nearing harvest.
+- **Weather & Field Insights (`/api/weather`):** Integrates Open-Meteo (geocoding + 5-day forecast, no API key required) with 15-minute caching and operational field advisories. When external weather APIs are unreachable, the UI clearly reports unavailability rather than showing simulated weather data.
+
+### 7. UI/UX & Accessibility
+- **Persistent Dark Mode:** Theme toggle (`🌙 Dark` / `☀️ Light`) saved in `localStorage`.
+- **Responsive Navigation:** Mobile hamburger menu, toast notifications, styled confirmation/estimate modals, and dedicated `404` and error pages.
+
+---
+
+## 🛠️ Technologies Used
+
+- **Backend:** Node.js, Express.js (`^4.19.2`)
+- **Database:** MongoDB & Mongoose (`^8.5.2`)
+- **Templating / Frontend:** EJS (`^3.1.10`), Vanilla CSS (CSS variables + dark mode), Vanilla JavaScript
+- **Authentication & Security:** `jsonwebtoken`, `bcryptjs`, `cookie-parser`
+- **External API (Optional, Keyless):** [Open-Meteo](https://open-meteo.com/) Forecast & Geocoding APIs via native `fetch`
+- **Environment Management:** `dotenv`
 
 ---
 
 ## 📁 Project Structure
 
 ```
-Smart-Crop-Management/
+cropManagement/
 ├── config/
-│   └── db.js                 # MongoDB Atlas connection singleton
-├── models/
-│   ├── User.js               # Farmer model with bcrypt password hashing hook
-│   ├── Crop.js               # Crop lifecycle model with date validations & indexes
-│   └── Activity.js           # Field activities (irrigation, fertilizer, pest control)
-├── middleware/
-│   ├── auth.js               # Dual-mode JWT verification (Cookies & Bearer Header)
-│   └── errorHandler.js       # Centralized error handler for Mongoose & HTTP errors
+│   └── db.js                   # MongoDB connection (primary + optional local fallback) & catalog seeding
 ├── controllers/
-│   ├── authController.js     # Register, Login, Logout, getMe
-│   ├── cropController.js     # Crop CRUD, search, filter, and yield estimator
-│   ├── activityController.js # Activity logging, relational verification, and CRUD
-│   └── dashboardController.js# Aggregations, status counts, and upcoming harvests
+│   ├── authController.js       # Register, login, logout, profile lookup & preferences update
+│   ├── cropController.js       # Crop CRUD, search/filter, yield & profit estimator
+│   ├── activityController.js   # Activity CRUD, status toggling & crop cost sync
+│   ├── expenseController.js    # Expense CRUD & synchronized crop/activity totals
+│   ├── planController.js       # Catalog APIs, plan generation & budget variance calculation
+│   ├── dashboardController.js  # Aggregated farm metrics, tasks, harvests & category costs
+│   └── weatherController.js    # Farm location geocoding & live Open-Meteo forecast
+├── middleware/
+│   ├── auth.js                 # JWT verification (JSON 401 for /api/*, redirect for browser pages)
+│   └── errorHandler.js         # Centralized JSON & HTML error handling
+├── models/
+│   ├── User.js                 # Farmer account, bcrypt hook & farmLocation/landUnit preferences
+│   ├── Crop.js                 # Crop lifecycle, yield projections, actuals & cascade delete hook
+│   ├── CropCatalog.js          # Agronomic reference knowledge schema
+│   ├── Activity.js             # Scheduled & executed field tasks
+│   └── Expense.js              # Actual financial transactions linked to crops/activities
 ├── routers/
-│   ├── authRouter.js         # /api/auth routes
-│   ├── cropRouter.js         # /api/crops routes
-│   ├── activityRouter.js     # /api/activities routes
-│   ├── dashboardRouter.js    # /api/dashboard routes
-│   └── viewRouter.js         # SSR Web Pages (EJS)
-├── public/
-│   ├── css/
-│   │   └── style.css         # Modern, responsive agricultural styling
-│   └── js/
-│       └── main.js           # Client-side AJAX delete & yield estimator popup
-├── views/
-│   ├── partials/
-│   │   ├── navbar.ejs        # Sticky top navigation
-│   │   └── footer.ejs        # Global page footer
-│   ├── login.ejs             # Farmer sign-in
-│   ├── register.ejs          # Farmer account creation
-│   ├── dashboard.ejs         # Farm overview, metrics & harvest calendar
-│   ├── crops.ejs             # Crop inventory table with search & filter
-│   ├── addCrop.ejs           # Sowing date, harvest date & stretch goal inputs
-│   ├── editCrop.ejs          # Crop details updater
-│   └── activities.ejs        # Operations logbook and quick-logging form
+│   ├── authRouter.js           # /api/auth routes
+│   ├── cropRouter.js           # /api/crops routes
+│   ├── activityRouter.js       # /api/activities routes
+│   ├── expenseRouter.js        # /api/expenses routes
+│   ├── planRouter.js           # /api/plans routes
+│   ├── dashboardRouter.js      # /api/dashboard routes
+│   ├── weatherRouter.js        # /api/weather routes
+│   └── viewRouter.js           # SSR EJS web routes
 ├── utils/
-│   └── calculator.js         # Stretch goal yield, revenue, and profit calculator
-├── .env                      # Local environment configuration
-├── .env.example              # Environment variables template
-├── .gitignore                # Git exclusion rules
-├── package.json              # Project dependencies and npm scripts
-├── README.md                 # Complete documentation
-└── server.js                 # Application bootstrap and middleware mounting only
+│   ├── calculator.js           # Unit conversions, profit estimator & unified budget synchronization
+│   ├── cropCatalogData.js      # Reference dataset for 6 major crops
+│   └── weatherService.js       # Open-Meteo client with caching, timeouts & offline fallback
+├── public/
+│   ├── css/style.css           # Light & dark theme styling, responsive grid, modals, toasts
+│   └── js/main.js              # Client interactions, modals, toasts, theme toggle & weather loader
+├── views/
+│   ├── partials/               # navbar.ejs & footer.ejs
+│   ├── dashboard.ejs           # Main command center
+│   ├── crops.ejs               # Crop inventory & filters
+│   ├── addCrop.ejs             # Add custom crop form
+│   ├── editCrop.ejs            # Edit crop & actual harvest form
+│   ├── plan.ejs                # Smart crop planner & live catalog preview
+│   ├── planDetail.ejs          # Crop plan workspace, checklist, budget & reference schedules
+│   ├── activities.ejs          # Activity logbook
+│   ├── expenses.ejs            # Farm expense ledger
+│   ├── login.ejs               # Sign-in page
+│   ├── register.ejs            # Registration page
+│   ├── 404.ejs                 # Not Found page
+│   └── error.ejs               # Friendly server error page
+├── .env.example
+├── package.json
+└── server.js
 ```
 
 ---
 
-## 🚀 Quick Setup & Running Locally
+## ⚙️ Installation & Setup
 
 ### 1. Prerequisites
-- Node.js (v18.x or higher recommended)
-- MongoDB Atlas account with connection string
+- **Node.js** v18 or higher (uses built-in `fetch` for weather queries)
+- **MongoDB** (MongoDB Atlas connection string or local MongoDB Community Server)
 
 ### 2. Install Dependencies
 ```bash
+cd cropManagement
 npm install
 ```
 
 ### 3. Configure Environment Variables
-Create or edit `.env` in the root directory:
+Copy `.env.example` to `.env` and fill in your values:
+```bash
+cp .env.example .env
+```
+
+Environment variables:
 ```env
 PORT=8000
 NODE_ENV=development
-MONGO_URI=mongodb+srv://dipeshnrsinghraj_db_user:<password>@cluster0.ygkjgtc.mongodb.net/crop_management?retryWrites=true&w=majority&appName=Cluster0
-JWT_SECRET=your_jwt_secret_key_change_in_production
+MONGO_URI=mongodb+srv://<username>:<password>@<cluster-url>/crop_management?retryWrites=true&w=majority
+# Optional development fallback when primary MongoDB (e.g. Atlas) is unreachable:
+MONGO_FALLBACK_URI=mongodb://127.0.0.1:27017/crop_management
+JWT_SECRET=replace_with_a_strong_random_secret
 JWT_EXPIRE=7d
 JWT_COOKIE_EXPIRE=7
 ```
-> **Note:** Replace `<password>` with your actual MongoDB Atlas database user password.
 
-### 4. Run the Application
-For development with automatic file reload:
+*(Optional)* Open-Meteo endpoints default to `https://geocoding-api.open-meteo.com/v1/search` and `https://api.open-meteo.com/v1/forecast`. You can override them with `OPEN_METEO_GEOCODE_URL` and `OPEN_METEO_FORECAST_URL` if needed.
+
+### 4. Database Setup
+No manual seed command is required. On startup, `config/db.js` connects to MongoDB and automatically seeds the `cropcatalogs` collection from `utils/cropCatalogData.js` if empty (and backfills missing reference metadata fields on existing entries).
+
+---
+
+## 🚀 Running the Application
+
+Development mode (auto-restarts on file changes):
 ```bash
 npm run dev
 ```
 
-For standard production execution:
+Production mode:
 ```bash
 npm start
 ```
@@ -100,246 +172,15 @@ Open your browser at:
 
 ---
 
-## 📮 Complete Postman Testing Guide
+## 📡 Key API Endpoints
 
-Follow this sequence in Postman to test every backend feature:
-
-### Step 1: Register Farmer
-- **Method:** `POST`
-- **URL:** `http://localhost:8000/api/auth/register`
-- **Headers:** `Content-Type: application/json`
-- **Body (raw JSON):**
-  ```json
-  {
-    "name": "Ramesh Kumar",
-    "email": "ramesh@farm.com",
-    "password": "password123"
-  }
-  ```
-- **Expected Status:** `201 Created`
-- **Copy:** Copy the `token` from the JSON response for subsequent requests.
-
----
-
-### Step 2: Login Farmer
-- **Method:** `POST`
-- **URL:** `http://localhost:8000/api/auth/login`
-- **Headers:** `Content-Type: application/json`
-- **Body:**
-  ```json
-  {
-    "email": "ramesh@farm.com",
-    "password": "password123"
-  }
-  ```
-- **Expected Status:** `200 OK`
-- Sets HTTP-Only cookie `token` and returns token in response.
-
----
-
-### Step 3: Create a Crop
-- **Method:** `POST`
-- **URL:** `http://localhost:8000/api/crops`
-- **Headers:**
-  - `Content-Type: application/json`
-  - `Authorization: Bearer <YOUR_TOKEN>`
-- **Body:**
-  ```json
-  {
-    "name": "Basmati Rice",
-    "landArea": 4.5,
-    "sowingDate": "2026-06-15",
-    "expectedHarvestDate": "2026-10-20",
-    "status": "growing",
-    "estimatedYieldPerUnit": 22,
-    "estimatedPricePerUnit": 3200
-  }
-  ```
-- **Expected Status:** `201 Created`
-- **Copy:** Save the returned `_id` as `CROP_ID`.
-
----
-
-### Step 4: Get All Crops
-- **Method:** `GET`
-- **URL:** `http://localhost:8000/api/crops`
-- **Headers:** `Authorization: Bearer <YOUR_TOKEN>`
-- **Expected Status:** `200 OK`
-
----
-
-### Step 5: Get Single Crop Details
-- **Method:** `GET`
-- **URL:** `http://localhost:8000/api/crops/<CROP_ID>`
-- **Headers:** `Authorization: Bearer <YOUR_TOKEN>`
-- **Expected Status:** `200 OK`
-
----
-
-### Step 6: Update Crop
-- **Method:** `PUT`
-- **URL:** `http://localhost:8000/api/crops/<CROP_ID>`
-- **Headers:**
-  - `Content-Type: application/json`
-  - `Authorization: Bearer <YOUR_TOKEN>`
-- **Body:**
-  ```json
-  {
-    "status": "ready"
-  }
-  ```
-- **Expected Status:** `200 OK`
-
----
-
-### Step 7: Filter & Search Crops
-- **Status Filter:** `GET http://localhost:8000/api/crops?status=ready`
-- **Name Search:** `GET http://localhost:8000/api/crops?search=rice`
-- **Combined:** `GET http://localhost:8000/api/crops?status=ready&search=rice`
-- **Expected Status:** `200 OK`
-
----
-
-### Step 8: Log a Farming Activity
-- **Method:** `POST`
-- **URL:** `http://localhost:8000/api/activities`
-- **Headers:**
-  - `Content-Type: application/json`
-  - `Authorization: Bearer <YOUR_TOKEN>`
-- **Body:**
-  ```json
-  {
-    "crop": "<CROP_ID>",
-    "type": "fertilizer",
-    "description": "Applied 50kg Urea in Field Sector B",
-    "quantity": 50,
-    "cost": 1500,
-    "date": "2026-07-10"
-  }
-  ```
-- **Expected Status:** `201 Created`
-- **Copy:** Save the returned `_id` as `ACTIVITY_ID`.
-
----
-
-### Step 9: Get Activities
-- **All activities:** `GET http://localhost:8000/api/activities`
-- **Filter by crop:** `GET http://localhost:8000/api/activities?cropId=<CROP_ID>`
-- **Filter by type:** `GET http://localhost:8000/api/activities?type=fertilizer`
-- **Expected Status:** `200 OK`
-
----
-
-### Step 10: View Dashboard Summary
-- **Method:** `GET`
-- **URL:** `http://localhost:8000/api/dashboard`
-- **Headers:** `Authorization: Bearer <YOUR_TOKEN>`
-- **Expected Status:** `200 OK`
-- Returns total crops, crops grouped by status, upcoming harvests, and recent activity feed.
-
----
-
-### Step 11: Calculate Yield & Profit Estimate (Stretch Goal)
-- **Method:** `GET`
-- **URL:** `http://localhost:8000/api/crops/<CROP_ID>/estimate`
-- **Headers:** `Authorization: Bearer <YOUR_TOKEN>`
-- **Expected Status:** `200 OK`
-- Computes:
-  - `totalYield` = 4.5 * 22 = 99 units
-  - `estimatedRevenue` = 99 * 3200 = ₹316,800
-  - `totalExpenses` = ₹1,500
-  - `estimatedProfit` = ₹315,300
-
----
-
-### Step 12: Delete Activity
-- **Method:** `DELETE`
-- **URL:** `http://localhost:8000/api/activities/<ACTIVITY_ID>`
-- **Headers:** `Authorization: Bearer <YOUR_TOKEN>`
-- **Expected Status:** `200 OK`
-
----
-
-### Step 13: Delete Crop (Cascade Deletion)
-- **Method:** `DELETE`
-- **URL:** `http://localhost:8000/api/crops/<CROP_ID>`
-- **Headers:** `Authorization: Bearer <YOUR_TOKEN>`
-- **Expected Status:** `200 OK`
-- Automatically cleans up any remaining activity logs linked to this crop.
-
----
-
-### Step 14: Logout
-- **Method:** `POST`
-- **URL:** `http://localhost:8000/api/auth/logout`
-- **Expected Status:** `200 OK` (Cookie cleared)
-
----
-
-### Step 15: Testing Unauthorized Access
-Try calling any protected endpoint without the `Authorization` header and without cookies:
-- **Request:** `GET http://localhost:8000/api/crops`
-- **Expected Status:** `401 Unauthorized`
-- **Response:**
-  ```json
-  {
-    "success": false,
-    "message": "Access denied. Please log in to access this resource."
-  }
-  ```
-
----
-
-## 🌐 Production Deployment Architecture
-
-```
-GitHub Repository (main branch)
-        │
-        ▼ (Auto-deploy on push)
-Render Web Service (Node.js runtime)
-        │
-        ├── Build Command: npm install
-        ├── Start Command: node server.js
-        │
-        ▼
-MongoDB Atlas Cloud Cluster
-```
-
-### Deploying to Render in 5 Steps:
-
-1. **Push Code to GitHub**:
-   ```bash
-   git init
-   git add .
-   git commit -m "feat: complete smart crop management backend and web app"
-   git remote add origin https://github.com/<your-username>/crop-management.git
-   git branch -M main
-   git push -u origin main
-   ```
-
-2. **Create New Web Service on Render**:
-   - Log in to [Render.com](https://render.com).
-   - Click **New +** ➔ **Web Service**.
-   - Connect your GitHub repository.
-
-3. **Configure Service Settings**:
-   - **Name:** `smart-crop-management`
-   - **Environment:** `Node`
-   - **Build Command:** `npm install`
-   - **Start Command:** `node server.js`
-   - **Plan:** `Free`
-
-4. **Add Environment Variables in Render Dashboard**:
-   Go to the **Environment** tab on your Render service and add:
-   - `NODE_ENV`: `production`
-   - `PORT`: `10000` (or leave default, Render sets PORT automatically)
-   - `MONGO_URI`: `mongodb+srv://dipeshnrsinghraj_db_user:<password>@cluster0.ygkjgtc.mongodb.net/crop_management?retryWrites=true&w=majority&appName=Cluster0`
-   - `JWT_SECRET`: `render_production_secure_jwt_secret_998822`
-   - `JWT_EXPIRE`: `7d`
-   - `JWT_COOKIE_EXPIRE`: `7`
-
-5. **Deploy**:
-   - Click **Deploy Web Service**.
-   - Render pulls the repository, runs `npm install`, launches `node server.js`, and connects to your MongoDB Atlas cluster.
-   - Any future git push to the `main` branch will automatically trigger a zero-downtime redeployment!
-# Crop_Management
+| Area | Endpoints |
+| :--- | :--- |
+| **Health** | `GET /api/health` |
+| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST/GET /api/auth/logout`, `GET /api/auth/me`, `PUT /api/auth/profile` |
+| **Crops** | `GET/POST /api/crops`, `GET/PUT/DELETE /api/crops/:id`, `GET /api/crops/:id/estimate` |
+| **Planning** | `GET /api/plans/catalog`, `GET /api/plans/catalog/:id`, `POST /api/plans/generate`, `GET /api/plans/:cropId`, `PUT /api/plans/:cropId/activities` |
+| **Activities** | `GET/POST /api/activities`, `GET/PUT/DELETE /api/activities/:id`, `PATCH /api/activities/:id/status` |
+| **Expenses** | `GET/POST /api/expenses`, `GET/PUT/DELETE /api/expenses/:id` |
+| **Dashboard** | `GET /api/dashboard` |
+| **Weather** | `GET /api/weather`, `PUT /api/weather/location` |

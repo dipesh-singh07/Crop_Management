@@ -36,14 +36,31 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 9. Mount Application Routers
+// 9. Mount Application Routers (API routes first, then SSR views)
 app.use('/api/auth', require('./routers/authRouter'));
 app.use('/api/crops', require('./routers/cropRouter'));
 app.use('/api/activities', require('./routers/activityRouter'));
 app.use('/api/dashboard', require('./routers/dashboardRouter'));
+app.use('/api/plans', require('./routers/planRouter'));
+app.use('/api/expenses', require('./routers/expenseRouter'));
+app.use('/api/weather', require('./routers/weatherRouter'));
 app.use('/', require('./routers/viewRouter'));
 
-// 10. Centralized Error Handling Middleware (must be mounted after routes)
+// 10. 404 Not Found Handler (API JSON vs SSR HTML)
+app.use((req, res) => {
+  if (req.originalUrl.startsWith('/api/')) {
+    return res.status(404).json({
+      success: false,
+      message: `API endpoint not found: ${req.method} ${req.originalUrl}`
+    });
+  }
+  res.status(404).render('404', {
+    user: req.user || null,
+    currentPath: req.path
+  });
+});
+
+// 11. Centralized Error Handling Middleware (must be mounted after routes)
 app.use(errorHandler);
 
 // 11. Start Express Server

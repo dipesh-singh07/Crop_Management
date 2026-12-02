@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= crop.name %> Plan — Smart Crop Management</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('partials/navbar') %>
+
+  <div class="container">
+    <!-- Header & Quick Status Controls -->
+    <div class="page-header">
+      <div>
+        <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+          <h1 class="page-title">📋 <%= crop.name %></h1>
+          <span class="badge badge-<%= crop.status %>"><%= crop.status %></span>
+          <span class="badge badge-other"><%= crop.season || 'Rabi' %></span>
+        </div>
+        <p class="page-subtitle">
+          <%= crop.landArea %> <%= crop.landUnit || 'acres' %> •
+          Sown <%= new Date(crop.sowingDate).toLocaleDateString() %> •
+          Expected Harvest <%= new Date(crop.expectedHarvestDate).toLocaleDateString() %>
+          <% if (crop.seedRequirement && crop.seedRequirement.quantity > 0) { %>
+            • Est. Seed: <strong><%= crop.seedRequirement.quantity %> <%= crop.seedRequirement.unit %></strong>
+          <% } %>
+        </p>
+      </div>
+
+      <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+        <select id="planCropStatusSelect" data-crop-id="<%= crop._id %>" class="form-control" style="width: auto;">
+          <option value="planned" <%= crop.status === 'planned' ? 'selected' : '' %>>Status: Planned</option>
+          <option value="growing" <%= crop.status === 'growing' ? 'selected' : '' %>>Status: Growing</option>
+          <option value="ready" <%= crop.status === 'ready' ? 'selected' : '' %>>Status: Ready</option>
+          <option value="harvested" <%= crop.status === 'harvested' ? 'selected' : '' %>>Status: Harvested</option>
+        </select>
+        <button type="button" class="btn btn-outline btn-sm" data-estimate-crop="<%= crop._id %>">📊 Profit Estimate</button>
+        <a href="/crops/<%= crop._id %>/edit" class="btn btn-outline btn-sm">✏️ Edit Crop</a>
+      </div>
+    </div>
+
+    <!-- Growth Progress Bar -->
+    <div class="card">
+      <div class="card-body">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+          <strong>Crop Growth Timeline (<%= timeline.elapsedDays %> / <%= timeline.totalDays %> days)</strong>
+          <span style="font-size: 0.88rem; color: var(--gray);">
+            <% if (crop.status === 'harvested') { %>
+              Harvest completed
+            <% } else if (timeline.daysRemaining >= 0) { %>
+              ~<%= timeline.daysRemaining %> days until expected harvest
+            <% } else { %>
+              <%= Math.abs(timeline.daysRemaining) %> days past expected harvest date
+            <% } %>
+          </span>
+        </div>
+        <div class="progress-track" style="height: 12px;">
+          <div class="progress-fill" style="width: <%= timeline.progressPercent %>%;"></div>
+        </div>
+        <% if (crop.notes) { %>
+          <p style="margin-top: 0.75rem; font-size: 0.88rem; color: var(--gray);"><strong>Notes:</strong> <%= crop.notes %></p>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- Budget & Task Summary Metrics -->
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-icon">🎯</div>
+        <div class="metric-data">
+          <h4>Planned Budget</h4>
+          <div class="value">₹<%= budget.totalEstimated.toLocaleString() %></div>
+          <div class="subtext">Selected plan milestones</div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon" style="background-color: var(--accent-light); color: #b45309;">💸</div>
+        <div class="metric-data">
+          <h4>Actual Spent</h4>
+          <div class="value">₹<%= budget.totalActual.toLocaleString() %></div>
+          <div class="subtext"><%= expenses.length %> expense record(s)</div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <% const overBudget = budget.totalDifference > 0; %>
+        <div class="metric-icon" style="background-color: <%= overBudget ? 'var(--danger-light)' : 'var(--success-light)' %>; color: <%= overBudget ? 'var(--danger)' : 'var(--success)' %>;">
+          <%= overBudget ? '📈' : '📉' %>
+        </div>
+        <div class="metric-data">
+          <h4>Budget Variance</h4>
+          <div class="value" style="color: <%= overBudget ? 'var(--danger)' : 'var(--success)' %>;">
+            <%= overBudget ? '+' : '' %>₹<%= budget.totalDifference.toLocaleString() %>
+          </div>
+          <div class="subtext"><%= overBudget ? 'Over planned budget' : 'Within / under budget' %></div>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon" style="background-color: var(--info-light); color: var(--info);">✅</div>
+        <div class="metric-data">
+          <h4>Tasks Completed</h4>
+          <div class="value"><%= timeline.completedTasks %> / <%= timeline.selectedTasks %></div>
+          <div class="subtext">Active plan milestones</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabbed Workspace -->
+    <div class="card" data-tabs-root>
+      <div class="card-header" style="padding-bottom: 0; border-bottom: none;">
+        <div class="tabs" style="margin-bottom: 0; width: 100%;">
+          <button type="button" class="tab-btn active" data-tab-target="tabChecklist">✅ Activity Checklist (<%= activities.length %>)</button>
+          <button type="button" class="tab-btn" data-tab-target="tabBudget">💰 Budget & Expenses (<%= expenses.length %>)</button>
+          <% if (catalog) { %>
+            <button type="button" class="tab-btn" data-tab-target="tabSchedule">💧 Irrigation & Fertilizer</button>
+            <button type="button" class="tab-btn" data-tab-target="tabPests">🛡️ Pest & Disease Guide</button>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <!-- TAB 1: Activity Checklist -->
+        <div id="tabChecklist" class="tab-panel active">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+            <p style="color: var(--gray); font-size: 0.9rem;">
+              Include/exclude tasks, adjust dates or estimated costs, and mark milestones done as you work.
+            </p>
+            <% if (activities.length > 0) { %>
+              <button type="button" id="savePlanChecklistBtn" data-crop-id="<%= crop._id %>" class="btn btn-primary btn-sm">
+                💾 Save Checklist & Budget
+              </button>
+            <% } %>
+          </div>
+
+          <div class="table-responsive">
+            <% if (activities.length > 0) { %>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Include</th>
+                    <th>Scheduled Date</th>
+                    <th>Milestone & Category</th>
+                    <th>Est. Cost (₹)</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% activities.forEach(act => { %>
+                    <tr data-plan-activity-row="<%= act._id %>">
+                      <td>
+                        <input type="checkbox" data-plan-selected <%= act.isSelected !== false ? 'checked' : '' %> aria-label="Include <%= act.title || act.type %>">
+                      </td>
+                      <td>
+                        <input
+                          type="date"
+                          class="form-control"
+                          style="padding: 0.35rem 0.5rem; font-size: 0.85rem; min-width: 135px;"
+                          data-plan-date
+                          value="<%= new Date(act.scheduledDate || act.date).toISOString().split('T')[0] %>"
+                        >
+                      </td>
+                      <td>
+                        <div style="font-weight: 600;"><%= act.title || act.type %></div>
+                        <span class="badge badge-<%= act.category || act.type %>"><%= act.category || act.type %></span>
+                        <% if (act.description) { %>
+                          <div style="font-size: 0.8rem; color: var(--gray); margin-top: 0.25rem;"><%= act.description %></div>
+                        <% } %>
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          step="50"
+                          class="form-control"
+                          style="width: 110px; padding: 0.35rem 0.5rem; font-size: 0.85rem;"
+                          data-plan-est-cost
+                          value="<%= act.estimatedCost || 0 %>"
+                        >
+                      </td>
+                      <td><span class="badge badge-<%= act.status %>"><%= act.status %></span></td>
+                      <td>
+                        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                          <% if (act.status !== 'completed') { %>
+                            <button type="button" class="btn btn-success btn-sm" data-activity-id="<%= act._id %>" data-activity-status-btn="completed">✓ Done</button>
+                          <% } else { %>
+                            <button type="button" class="btn btn-outline btn-sm" data-activity-id="<%= act._id %>" data-activity-status-btn="pending">Reopen</button>
+                          <% } %>
+                          <% if (act.status !== 'skipped') { %>
+                            <button type="button" class="btn btn-outline btn-sm" data-activity-id="<%= act._id %>" data-activity-status-btn="skipped">Skip</button>
+                          <% } %>
+                          <button type="button" class="btn btn-danger btn-sm" data-delete-activity="<%= act._id %>">✕</button>
+                        </div>
+                      </td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            <% } else { %>
+              <div style="padding: 2rem; text-align: center; color: var(--gray);">
+                No milestone activities attached to this crop yet. Add one below or from <a href="/activities?cropId=<%= crop._id %>" style="color: var(--primary);">Activity Logs</a>.
+              </div>
+            <% } %>
+          </div>
+
+          <!-- Quick Add Activity to This Crop -->
+          <div class="catalog-preview-box" style="margin-top: 1.5rem; margin-bottom: 0;">
+            <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">+ Add Custom Task to <%= crop.name %></h4>
+            <form action="/activities" method="POST">
+              <input type="hidden" name="crop" value="<%= crop._id %>">
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label class="form-label" for="quickActTitle">Task Title *</label>
+                  <input type="text" id="quickActTitle" name="title" class="form-control" placeholder="e.g. Micronutrient Spray" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="quickActType">Type *</label>
+                  <select id="quickActType" name="type" class="form-control" required>
+                    <option value="irrigation">Irrigation</option>
+                    <option value="fertilizer">Fertilizer</option>
+                    <option value="pest-control">Pest Control</option>
+                    <option value="weed-management">Weed Management</option>
+                    <option value="land-preparation">Land Preparation</option>
+                    <option value="sowing">Sowing</option>
+                    <option value="harvest">Harvest</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="quickActDate">Date *</label>
+                  <input type="date" id="quickActDate" name="date" class="form-control" value="<%= new Date().toISOString().split('T')[0] %>" required>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="quickActDesc">Notes</label>
+                  <input type="text" id="quickActDesc" name="description" class="form-control" placeholder="Dosage or details">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="quickActCost">Actual Cost if already spent (₹)</label>
+                  <div style="display: flex; gap: 0.5rem;">
+                    <input type="number" min="0" id="quickActCost" name="cost" class="form-control" value="0">
+                    <input type="hidden" name="status" value="pending">
+                    <button type="submit" class="btn btn-primary btn-sm">Add Task</button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- TAB 2: Budget Comparison & Expenses -->
+        <div id="tabBudget" class="tab-panel">
+          <h3 style="font-size: 1.05rem; margin-bottom: 0.85rem;">Category-Wise Estimated vs Actual Cost</h3>
+          <div class="table-responsive" style="margin-bottom: 1.75rem;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Estimated (₹)</th>
+                  <th>Actual Spent (₹)</th>
+                  <th>Variance (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% Object.keys(budget.breakdown).forEach(cat => { %>
+                  <% const b = budget.breakdown[cat]; %>
+                  <tr>
+                    <td><span class="badge badge-<%= cat %>"><%= cat.replace('-', ' ') %></span></td>
+                    <td>₹<%= b.estimated.toLocaleString() %></td>
+                    <td>₹<%= b.actual.toLocaleString() %></td>
+                    <td style="font-weight: 600; color: <%= b.difference > 0 ? 'var(--danger)' : (b.difference < 0 ? 'var(--success)' : 'var(--gray)') %>;">
+                      <%= b.difference > 0 ? '+' : '' %>₹<%= b.difference.toLocaleString() %>
+                    </td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Inline Record Expense Form -->
+          <div class="catalog-preview-box">
+            <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">💸 Record Actual Expense for <%= crop.name %></h4>
+            <form action="/expenses" method="POST">
+              <input type="hidden" name="crop" value="<%= crop._id %>">
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label class="form-label" for="expCat">Category *</label>
+                  <select id="expCat" name="category" class="form-control" required>
+                    <option value="seeds">Seeds</option>
+                    <option value="fertilizer">Fertilizer</option>
+                    <option value="irrigation">Irrigation</option>
+                    <option value="pest-control">Pest Control</option>
+                    <option value="labour">Labour</option>
+                    <option value="machinery">Machinery</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="expAmt">Amount (₹) *</label>
+                  <input type="number" step="0.01" min="0.01" id="expAmt" name="amount" class="form-control" placeholder="e.g. 1500" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="expDate">Date *</label>
+                  <input type="date" id="expDate" name="date" class="form-control" value="<%= new Date().toISOString().split('T')[0] %>" required>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="expDesc">Description *</label>
+                  <input type="text" id="expDesc" name="description" class="form-control" placeholder="e.g. Bought 2 bags DAP from mandi" required>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="expRec">Receipt # (optional)</label>
+                  <div style="display: flex; gap: 0.5rem;">
+                    <input type="text" id="expRec" name="receiptNumber" class="form-control" placeholder="INV-104">
+                    <button type="submit" class="btn btn-primary btn-sm">Save Expense</button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <h3 style="font-size: 1.05rem; margin-bottom: 0.75rem;">Recorded Expenses</h3>
+          <div class="table-responsive">
+            <% if (expenses.length > 0) { %>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Category</th>
+                    <th>Description</th>
+                    <th>Receipt</th>
+                    <th>Amount</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% expenses.forEach(exp => { %>
+                    <tr>
+                      <td><%= new Date(exp.date).toLocaleDateString() %></td>
+                      <td><span class="badge badge-<%= exp.category %>"><%= exp.category %></span></td>
+                      <td><%= exp.description %></td>
+                      <td><%= exp.receiptNumber || '-' %></td>
+                      <td><strong>₹<%= exp.amount.toLocaleString() %></strong></td>
+                      <td>
+                        <button type="button" class="btn btn-danger btn-sm" data-delete-expense="<%= exp._id %>">Delete</button>
+                      </td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            <% } else { %>
+              <p style="color: var(--gray); font-size: 0.9rem;">No expenses recorded for this crop yet.</p>
+            <% } %>
+          </div>
+        </div>
+
+        <!-- TAB 3: Catalog Irrigation & Fertilizer Reference -->
+        <% if (catalog) { %>
+          <div id="tabSchedule" class="tab-panel">
+            <div class="alert alert-info">
+              Reference Schedule for <strong><%= catalog.name %></strong>: <%= catalog.disclaimer %>
+            </div>
+
+            <h3 style="font-size: 1.05rem; margin-bottom: 0.75rem;">💧 Recommended Irrigation Stages</h3>
+            <div class="table-responsive" style="margin-bottom: 1.5rem;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Growth Stage</th>
+                    <th>Days After Sowing</th>
+                    <th>Guidance</th>
+                    <th>Ref. Cost / Acre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% (catalog.irrigationStages || []).forEach(st => { %>
+                    <tr>
+                      <td><strong><%= st.stage %></strong></td>
+                      <td>Day <%= st.timingDays %></td>
+                      <td><%= st.description %></td>
+                      <td>₹<%= (st.estimatedCostPerAcre || 0).toLocaleString() %></td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+
+            <h3 style="font-size: 1.05rem; margin-bottom: 0.75rem;">🧪 Recommended Fertilizer & Nutrient Schedule</h3>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nutrient / Product</th>
+                    <th>Stage</th>
+                    <th>Days After Sowing</th>
+                    <th>Ref. Quantity / Acre</th>
+                    <th>Ref. Cost / Acre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% (catalog.fertilizerSchedule || []).forEach(fz => { %>
+                    <tr>
+                      <td><strong><%= fz.name %></strong></td>
+                      <td><%= fz.stage %></td>
+                      <td>Day <%= fz.timingDays %></td>
+                      <td><%= fz.quantityPerAcre %> <%= fz.unit %></td>
+                      <td>₹<%= (fz.estimatedCostPerAcre || 0).toLocaleString() %></td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 4: Pest & Disease Watchlist -->
+          <div id="tabPests" class="tab-panel">
+            <div class="alert alert-info">
+              Watchlist for <strong><%= catalog.name %></strong>: Always inspect field conditions and consult local agricultural extension advisories before chemical application.
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pest / Disease Issue</th>
+                    <th>Approach</th>
+                    <th>Watch Window</th>
+                    <th>Recommended Practice / Treatment</th>
+                    <th>Ref. Cost / Acre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% (catalog.pestDiseaseManagement || []).forEach(pd => { %>
+                    <tr>
+                      <td><strong><%= pd.issue %></strong></td>
+                      <td><span class="badge badge-pest-control"><%= pd.type %></span></td>
+                      <td>~Day <%= pd.timingDays %></td>
+                      <td><%= pd.treatment %></td>
+                      <td>₹<%= (pd.estimatedCostPerAcre || 0).toLocaleString() %></td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <%- include('partials/footer') %>

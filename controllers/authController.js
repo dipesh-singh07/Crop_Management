@@ -31,18 +31,19 @@ const User = require('../models/User');
  * 3. Sets the cookie in the HTTP response.
  * 4. Sends a standard JSON response with user details and token.
  */
-const sendTokenResponse = (user, statusCode, res, message = 'Success') => {
-  // Create token using our User model instance method
-  const token = user.getSignedJwtToken();
-
-  // Cookie expiration options (default: 7 days)
+const getCookieOptions = () => {
   const cookieExpireDays = parseInt(process.env.JWT_COOKIE_EXPIRE || '7', 10);
-  const options = {
+  return {
     expires: new Date(Date.now() + cookieExpireDays * 24 * 60 * 60 * 1000),
     httpOnly: true, // Prevents client-side scripts from reading the cookie
     secure: process.env.NODE_ENV === 'production', // Use HTTPS in production
     sameSite: 'lax'
   };
+};
+
+const sendTokenResponse = (user, statusCode, res, message = 'Success') => {
+  // Create token using our User model instance method
+  const token = user.getSignedJwtToken();
 
   // Remove password from returned user object
   const userObj = user.toObject ? user.toObject() : { ...user };
@@ -50,7 +51,7 @@ const sendTokenResponse = (user, statusCode, res, message = 'Success') => {
 
   res
     .status(statusCode)
-    .cookie('token', token, options)
+    .cookie('token', token, getCookieOptions())
     .json({
       success: true,
       message,
@@ -192,9 +193,51 @@ const getMe = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Update farmer profile / farm location / preferred land unit
+ * @route   PUT /api/auth/profile
+ * @access  Private
+ */
+const updateProfile = async (req, res, next) => {
+  try {
+    const { name, preferredLandUnit, farmLocation } = req.body;
+    const updates = {};
+
+    if (name && name.trim()) {
+      updates.name = name.trim();
+    }
+    if (preferredLandUnit && ['acres', 'hectares', 'bigha'].includes(preferredLandUnit)) {
+      updates.preferredLandUnit = preferredLandUnit;
+    }
+    if (farmLocation && typeof farmLocation === 'object') {
+      updates.farmLocation = {
+        name: (farmLocation.name || '').trim(),
+        latitude: farmLocation.latitude !== undefined && farmLocation.latitude !== null ? Number(farmLocation.latitude) : null,
+        longitude: farmLocation.longitude !== undefined && farmLocation.longitude !== null ? Number(farmLocation.longitude) : null
+      };
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      data: { user }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
   logout,
-  getMe
+  getMe,
+  updateProfile,
+  getCookieOptions
 };
