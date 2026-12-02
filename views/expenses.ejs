@@ -24,7 +24,6 @@
       <div class="alert alert-success"><%= success %></div>
     <% } %>
 
-    <!-- Summary Cards -->
     <div class="metrics-grid">
       <div class="metric-card">
         <div class="metric-icon" style="background-color: var(--accent-light); color: #b45309;">💰</div>
@@ -51,7 +50,6 @@
       </div>
     </div>
 
-    <!-- Log New Expense Form -->
     <div class="card">
       <div class="card-header">
         <span class="card-title">➕ Record New Actual Expense</span>
@@ -121,7 +119,6 @@
       </div>
     </div>
 
-    <!-- Filter Bar -->
     <form action="/expenses" method="GET" class="filter-bar">
       <select name="cropId" class="form-control" style="flex: 1; min-width: 200px;" onchange="this.form.submit()">
         <option value="">All Crops</option>
@@ -149,7 +146,6 @@
       <% } %>
     </form>
 
-    <!-- Expenses Table -->
     <div class="card">
       <div class="card-header">
         <span class="card-title">Expense History (<%= expenses.length %> Records)</span>

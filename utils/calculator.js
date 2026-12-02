@@ -1,10 +1,3 @@
-/**
- * Yield, Budget, and Profit Estimator Utility
- *
- * Helpers to calculate estimated crop yields, operational costs,
- * expected gross revenue, projected net profit, and unified budget breakdowns.
- */
-
 const LAND_UNIT_TO_ACRES = {
   acres: 1,
   hectares: 2.47105,
@@ -42,17 +35,13 @@ const calculateCropEstimates = (
   const actualCosts = Number(totalActualCosts) || 0;
   const estimatedCosts = Number(totalEstimatedCosts) || 0;
 
-  // 1. Total Estimated Yield (area * expected yield per unit area)
   const totalYield = area * unitYield;
 
-  // 2. Estimated Revenue (Total Yield * Price per unit)
   const estimatedRevenue = totalYield * unitPrice;
 
-  // 3. Use actual expenses if recorded, otherwise fall back to planned estimated cost for projection
   const expenseBasis = actualCosts > 0 ? actualCosts : estimatedCosts;
   const estimatedProfit = estimatedRevenue - expenseBasis;
 
-  // 4. Actual harvest realization (if recorded)
   const realizedYield = Number(actualYield) || 0;
   const realizedPrice = Number(actualSellingPrice) || 0;
   const actualRevenue = realizedYield * realizedPrice;
@@ -75,12 +64,6 @@ const calculateCropEstimates = (
   };
 };
 
-/**
- * Computes categorized Estimated vs Actual cost breakdown without double-counting:
- * - Estimated comes from selected planned activities (`isSelected !== false`).
- * - Actual comes from all Expense documents PLUS any Activity.cost for activities
- *   that do NOT have linked Expense records.
- */
 const computeCropBudgetSummary = (activities = [], expenses = []) => {
   const breakdown = {};
   BUDGET_CATEGORIES.forEach((cat) => {
@@ -136,9 +119,6 @@ const computeCropBudgetSummary = (activities = [], expenses = []) => {
   };
 };
 
-/**
- * Synchronizes a Crop's totalEstimatedCost and totalActualCost in MongoDB.
- */
 const syncCropTotals = async (cropId, userId) => {
   const Activity = require('../models/Activity');
   const Expense = require('../models/Expense');

@@ -3,19 +3,6 @@ const Activity = require('../models/Activity');
 const Expense = require('../models/Expense');
 const { toAcres, computeCropBudgetSummary } = require('../utils/calculator');
 
-/**
- * =========================================================================
- * DASHBOARD CONTROLLER (controllers/dashboardController.js)
- * =========================================================================
- * 
- * WHAT THIS FILE DOES:
- * Aggregates high-level farm metrics, upcoming harvests, pending task
- * reminders, and unified financial summaries for the logged-in farmer.
- * Exports `getDashboardData(userId)` so both `/api/dashboard` and SSR `/dashboard`
- * share one authoritative aggregation path.
- * =========================================================================
- */
-
 const getDashboardData = async (userId) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -95,11 +82,6 @@ const getDashboardData = async (userId) => {
   };
 };
 
-/**
- * @desc    Get aggregated dashboard summary for authenticated farmer
- * @route   GET /api/dashboard
- * @access  Private (Farmer only)
- */
 const getDashboard = async (req, res, next) => {
   try {
     const data = await getDashboardData(req.user.id);

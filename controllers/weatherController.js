@@ -1,11 +1,6 @@
 const User = require('../models/User');
 const { geocodeLocation, getWeatherForecast } = require('../utils/weatherService');
 
-/**
- * @desc    Get live weather forecast for saved user location or query ?location=
- * @route   GET /api/weather
- * @access  Private
- */
 const getWeather = async (req, res, next) => {
   try {
     const queryLocation = (req.query.location || '').trim();
@@ -65,11 +60,6 @@ const getWeather = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Geocode and save user's farm location for dashboard weather insights
- * @route   PUT /api/weather/location
- * @access  Private
- */
 const saveFarmLocation = async (req, res, next) => {
   try {
     const { location } = req.body;

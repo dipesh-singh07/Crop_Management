@@ -1,22 +1,5 @@
-/**
- * =========================================================================
- * SMART CROP MANAGEMENT - CLIENT JAVASCRIPT (public/js/main.js)
- * =========================================================================
- *
- * Handles:
- * 1. Dark mode toggle with localStorage persistence.
- * 2. Responsive mobile navigation toggle.
- * 3. Toast notification system & reusable modals (replacing alert/confirm).
- * 4. Yield & Profit Estimator modal popup.
- * 5. Safe event delegation for deleting crops, activities, expenses,
- *    toggling activity statuses, and saving plan customizations.
- * 6. Dashboard live weather loader & location updater.
- * 7. Client-side sowing/harvest date validation.
- * =========================================================================
- */
-
 (function () {
-  // ---------------- 1. Theme Initialization & Toggle ----------------
+
   const THEME_KEY = 'scm-theme';
 
   const applyTheme = (theme) => {
@@ -46,7 +29,6 @@
       });
     }
 
-    // ---------------- 2. Mobile Navbar Toggle ----------------
     const navToggle = document.getElementById('navToggle');
     const navLinks = document.getElementById('navLinks');
     if (navToggle && navLinks) {
@@ -56,7 +38,6 @@
       });
     }
 
-    // ---------------- 3. Auto-dismiss Success Alerts ----------------
     document.querySelectorAll('.alert-success').forEach((el) => {
       setTimeout(() => {
         el.style.transition = 'opacity 0.4s ease';
@@ -65,7 +46,6 @@
       }, 4500);
     });
 
-    // ---------------- 4. Date Order Validation on Crop Forms ----------------
     const sowingInput = document.getElementById('sowingDate');
     const harvestInput = document.getElementById('expectedHarvestDate');
     if (sowingInput && harvestInput) {
@@ -80,7 +60,6 @@
       harvestInput.addEventListener('change', validateDates);
     }
 
-    // ---------------- 5. Tabs on Plan Detail Page ----------------
     document.querySelectorAll('[data-tab-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const group = btn.closest('[data-tabs-root]') || document;
@@ -92,7 +71,6 @@
       });
     });
 
-    // ---------------- 6. Catalog Preview on /plan Page ----------------
     const catalogSelect = document.getElementById('cropCatalogId');
     const catalogPreview = document.getElementById('catalogPreview');
     if (catalogSelect && catalogPreview && window.__CATALOG_MAP__) {
@@ -140,7 +118,6 @@
       if (unitEl) unitEl.addEventListener('change', renderCatalogPreview);
     }
 
-    // ---------------- 7. Dashboard Live Weather Loader ----------------
     const weatherContainer = document.getElementById('weatherWidgetBody');
     if (weatherContainer) {
       loadWeather();
@@ -176,7 +153,6 @@
       });
     }
 
-    // ---------------- 8. Event Delegation for Actions ----------------
     document.body.addEventListener('click', (e) => {
       const estimateBtn = e.target.closest('[data-estimate-crop]');
       if (estimateBtn) {
@@ -231,7 +207,6 @@
       }
     });
 
-    // ---------------- 9. Save Plan Checklist Changes ----------------
     const savePlanBtn = document.getElementById('savePlanChecklistBtn');
     if (savePlanBtn) {
       savePlanBtn.addEventListener('click', async () => {
@@ -273,7 +248,6 @@
       });
     }
 
-    // ---------------- 10. Quick Crop Status Updater on Plan Detail ----------------
     const cropStatusSelect = document.getElementById('planCropStatusSelect');
     if (cropStatusSelect) {
       cropStatusSelect.addEventListener('change', async () => {
@@ -298,7 +272,6 @@
     }
   });
 
-  // ---------------- Helper Utilities ----------------
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')

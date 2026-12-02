@@ -10,7 +10,7 @@
   <%- include('partials/navbar') %>
 
   <div class="container">
-    <!-- Header & Quick Status Controls -->
+
     <div class="page-header">
       <div>
         <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
@@ -40,7 +40,6 @@
       </div>
     </div>
 
-    <!-- Growth Progress Bar -->
     <div class="card">
       <div class="card-body">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
@@ -64,7 +63,6 @@
       </div>
     </div>
 
-    <!-- Budget & Task Summary Metrics -->
     <div class="metrics-grid">
       <div class="metric-card">
         <div class="metric-icon">🎯</div>
@@ -108,7 +106,6 @@
       </div>
     </div>
 
-    <!-- Tabbed Workspace -->
     <div class="card" data-tabs-root>
       <div class="card-header" style="padding-bottom: 0; border-bottom: none;">
         <div class="tabs" style="margin-bottom: 0; width: 100%;">
@@ -122,7 +119,7 @@
       </div>
 
       <div class="card-body">
-        <!-- TAB 1: Activity Checklist -->
+
         <div id="tabChecklist" class="tab-panel active">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
             <p style="color: var(--gray); font-size: 0.9rem;">
@@ -206,7 +203,6 @@
             <% } %>
           </div>
 
-          <!-- Quick Add Activity to This Crop -->
           <div class="catalog-preview-box" style="margin-top: 1.5rem; margin-bottom: 0;">
             <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">+ Add Custom Task to <%= crop.name %></h4>
             <form action="/activities" method="POST">
@@ -252,7 +248,6 @@
           </div>
         </div>
 
-        <!-- TAB 2: Budget Comparison & Expenses -->
         <div id="tabBudget" class="tab-panel">
           <h3 style="font-size: 1.05rem; margin-bottom: 0.85rem;">Category-Wise Estimated vs Actual Cost</h3>
           <div class="table-responsive" style="margin-bottom: 1.75rem;">
@@ -281,7 +276,6 @@
             </table>
           </div>
 
-          <!-- Inline Record Expense Form -->
           <div class="catalog-preview-box">
             <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">💸 Record Actual Expense for <%= crop.name %></h4>
             <form action="/expenses" method="POST">
@@ -359,7 +353,6 @@
           </div>
         </div>
 
-        <!-- TAB 3: Catalog Irrigation & Fertilizer Reference -->
         <% if (catalog) { %>
           <div id="tabSchedule" class="tab-panel">
             <div class="alert alert-info">
@@ -417,7 +410,6 @@
             </div>
           </div>
 
-          <!-- TAB 4: Pest & Disease Watchlist -->
           <div id="tabPests" class="tab-panel">
             <div class="alert alert-info">
               Watchlist for <strong><%= catalog.name %></strong>: Always inspect field conditions and consult local agricultural extension advisories before chemical application.

@@ -12,17 +12,6 @@ const { getDashboardData } = require('../controllers/dashboardController');
 const { createPersonalizedCropPlan, buildCropPlanData } = require('../controllers/planController');
 const { syncCropTotals } = require('../utils/calculator');
 
-/**
- * =========================================================================
- * VIEW ROUTER (routers/viewRouter.js)
- * =========================================================================
- *
- * Serves server-side rendered (SSR) HTML pages using EJS templates while
- * reusing controller helpers so business logic is never duplicated.
- * =========================================================================
- */
-
-// Attach currentPath to all view renders for active navbar highlighting
 router.use((req, res, next) => {
   res.locals.currentPath = req.path;
   next();
@@ -43,7 +32,6 @@ const redirectIfAuthenticated = async (req, res, next) => {
   next();
 };
 
-// Root route: Redirect to dashboard if logged in, else login
 router.get('/', (req, res) => {
   if (req.cookies && req.cookies.token && req.cookies.token !== 'none') {
     return res.redirect('/dashboard');
@@ -51,12 +39,10 @@ router.get('/', (req, res) => {
   res.redirect('/login');
 });
 
-// GET /login
 router.get('/login', redirectIfAuthenticated, (req, res) => {
   res.render('login', { error: null, success: null, formData: {} });
 });
 
-// POST /login
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -89,12 +75,10 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// GET /register
 router.get('/register', redirectIfAuthenticated, (req, res) => {
   res.render('register', { error: null, formData: {} });
 });
 
-// POST /register
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -138,10 +122,8 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// Convenience logout route for browser navigation
 router.get('/logout', logout);
 
-// GET /dashboard
 router.get('/dashboard', protect, async (req, res, next) => {
   try {
     const dashboardData = await getDashboardData(req.user.id);
@@ -154,7 +136,6 @@ router.get('/dashboard', protect, async (req, res, next) => {
   }
 });
 
-// GET /crops
 router.get('/crops', protect, async (req, res, next) => {
   try {
     const query = { user: req.user.id };
@@ -183,12 +164,10 @@ router.get('/crops', protect, async (req, res, next) => {
   }
 });
 
-// GET /crops/add
 router.get('/crops/add', protect, (req, res) => {
   res.render('addCrop', { user: req.user, error: null, formData: {} });
 });
 
-// POST /crops/add
 router.post('/crops/add', protect, async (req, res) => {
   try {
     const {
@@ -249,7 +228,6 @@ router.post('/crops/add', protect, async (req, res) => {
   }
 });
 
-// GET /crops/:id/edit
 router.get('/crops/:id/edit', protect, async (req, res, next) => {
   try {
     const crop = await Crop.findOne({ _id: req.params.id, user: req.user.id });
@@ -261,7 +239,6 @@ router.get('/crops/:id/edit', protect, async (req, res, next) => {
   }
 });
 
-// POST /crops/:id/edit
 router.post('/crops/:id/edit', protect, async (req, res, next) => {
   let crop = null;
   try {
@@ -316,7 +293,6 @@ router.post('/crops/:id/edit', protect, async (req, res, next) => {
   }
 });
 
-// GET /plan - Smart Crop Planning page
 router.get('/plan', protect, async (req, res, next) => {
   try {
     const query = {};
@@ -341,7 +317,6 @@ router.get('/plan', protect, async (req, res, next) => {
   }
 });
 
-// POST /plan - Handle SSR crop plan generation and redirect to /plan/:cropId
 router.post('/plan', protect, async (req, res, next) => {
   try {
     const { cropCatalogId, landArea, landUnit, sowingDate, customName, notes } = req.body;
@@ -376,7 +351,6 @@ router.post('/plan', protect, async (req, res, next) => {
   }
 });
 
-// GET /plan/:cropId - Detailed Crop Plan, Milestones, Reference Schedules & Budget Variance
 router.get('/plan/:cropId', protect, async (req, res, next) => {
   try {
     const planData = await buildCropPlanData(req.params.cropId, req.user.id);
@@ -392,7 +366,6 @@ router.get('/plan/:cropId', protect, async (req, res, next) => {
   }
 });
 
-// GET /activities - Render activities list and logging form
 router.get('/activities', protect, async (req, res, next) => {
   try {
     const query = { user: req.user.id };
@@ -420,7 +393,6 @@ router.get('/activities', protect, async (req, res, next) => {
   }
 });
 
-// POST /activities - Process quick activity logging
 router.post('/activities', protect, async (req, res) => {
   try {
     const { crop: cropId, type, title, description, quantity, unit, cost, date, status } = req.body;
@@ -453,7 +425,6 @@ router.post('/activities', protect, async (req, res) => {
   }
 });
 
-// GET /expenses - Dedicated Farm Expense Tracker
 router.get('/expenses', protect, async (req, res, next) => {
   try {
     const query = { user: req.user.id };
@@ -490,7 +461,6 @@ router.get('/expenses', protect, async (req, res, next) => {
   }
 });
 
-// POST /expenses - Log actual farm expense from browser form
 router.post('/expenses', protect, async (req, res) => {
   try {
     const { crop: cropId, category, description, amount, date, receiptNumber } = req.body;

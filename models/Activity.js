@@ -1,27 +1,8 @@
 const mongoose = require('mongoose');
 
-/**
- * =========================================================================
- * ACTIVITY MODEL (Farming Activity Entity - Extended for Crop Planning)
- * =========================================================================
- * 
- * WHAT THIS FILE DOES:
- * Defines the MongoDB schema and model for farming activities.
- * It serves dual purposes:
- * 1. Crop Planning Schedule: Pre-populated milestone activities generated
- *    from the crop catalog with scheduled dates and estimated costs.
- * 2. Activity Tracking: Farmer can select/deselect, adjust dates and costs,
- *    and mark tasks as pending, completed, or skipped.
- * 
- * WHY WE EXTENDED THIS MODEL (INSTEAD OF CREATING A DUPLICATE):
- * Extending the existing Activity model preserves all existing activity
- * APIs, routes, and views, while unlocking full planning lifecycle tracking.
- * =========================================================================
- */
-
 const ActivitySchema = new mongoose.Schema(
   {
-    // The farmer who owns this activity record
+
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -29,7 +10,6 @@ const ActivitySchema = new mongoose.Schema(
       index: true
     },
 
-    // The specific crop this activity belongs to
     crop: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Crop',
@@ -37,14 +17,12 @@ const ActivitySchema = new mongoose.Schema(
       index: true
     },
 
-    // Descriptive title of the activity
     title: {
       type: String,
       trim: true,
       default: ''
     },
 
-    // Category of expense / planning classification
     category: {
       type: String,
       enum: ['seeds', 'irrigation', 'fertilizer', 'labour', 'pest-control', 'machinery', 'other'],
@@ -52,7 +30,6 @@ const ActivitySchema = new mongoose.Schema(
       index: true
     },
 
-    // Specific activity action type (backwards-compatible with previous enum)
     type: {
       type: String,
       required: [true, 'Please specify the activity type'],
@@ -73,14 +50,12 @@ const ActivitySchema = new mongoose.Schema(
       index: true
     },
 
-    // Growth stage / milestone (e.g. "Pre-sowing", "Vegetative / Tillering", "Flowering", "Harvest")
     stage: {
       type: String,
       trim: true,
       default: 'General'
     },
 
-    // Details or agronomic notes
     description: {
       type: String,
       trim: true,
@@ -88,7 +63,6 @@ const ActivitySchema = new mongoose.Schema(
       default: ''
     },
 
-    // Quantity used or duration (e.g. 50 kg, 3 hours)
     quantity: {
       type: Number,
       default: 0,
@@ -101,19 +75,16 @@ const ActivitySchema = new mongoose.Schema(
       default: ''
     },
 
-    // Scheduled planning date
     scheduledDate: {
       type: Date,
       default: Date.now
     },
 
-    // Actual execution date (when activity took place)
     date: {
       type: Date,
       default: Date.now
     },
 
-    // Execution status in the farmer's crop plan
     status: {
       type: String,
       enum: {
@@ -124,14 +95,12 @@ const ActivitySchema = new mongoose.Schema(
       index: true
     },
 
-    // Financial Planning vs Actual Tracking
     estimatedCost: {
       type: Number,
       default: 0,
       min: [0, 'Estimated cost cannot be negative']
     },
 
-    // Actual cost incurred (backwards compatible with 'cost')
     actualCost: {
       type: Number,
       default: 0,
@@ -144,7 +113,6 @@ const ActivitySchema = new mongoose.Schema(
       min: [0, 'Cost cannot be negative']
     },
 
-    // Whether the farmer included this activity in their personalized plan
     isSelected: {
       type: Boolean,
       default: true
@@ -167,11 +135,6 @@ const TYPE_TO_CATEGORY = {
   other: 'other'
 };
 
-/**
- * PRE-SAVE SYNC HOOK:
- * Keeps `cost` and `actualCost` in sync, generates a readable title if missing,
- * and maps category from type when not explicitly set.
- */
 ActivitySchema.pre('save', function (next) {
   if (!this.title && this.type) {
     this.title = this.type
@@ -194,9 +157,6 @@ ActivitySchema.pre('save', function (next) {
   next();
 });
 
-/**
- * COMPOUND INDEXES FOR FILTERING AND DASHBOARD PERFORMANCE:
- */
 ActivitySchema.index({ crop: 1, scheduledDate: 1 });
 ActivitySchema.index({ user: 1, status: 1, scheduledDate: 1 });
 ActivitySchema.index({ user: 1, date: -1 });

@@ -1,20 +1,3 @@
-/**
- * =========================================================================
- * CROP CATALOG REFERENCE DATASET (utils/cropCatalogData.js)
- * =========================================================================
- * 
- * WHAT THIS FILE DOES:
- * Provides realistic, approximate agronomic baseline reference data for major
- * Indian crops (Wheat, Rice, Maize, Potato, Tomato, Mustard).
- * 
- * IMPORTANT AGRONOMIC PRINCIPLE:
- * These numbers represent realistic standard agricultural averages.
- * They are explicitly marked as APPROXIMATE REFERENCE DATA.
- * Actual farm results vary by region, seed variety, soil fertility,
- * rainfall, weather, and irrigation methods.
- * =========================================================================
- */
-
 const defaultCropCatalog = [
   {
     name: 'Wheat',
@@ -24,13 +7,13 @@ const defaultCropCatalog = [
     waterRequirement: 'Medium',
     expectedYieldRangePerAcre: '16 - 22 quintals/acre (approx. regional baseline)',
     recommendedSowingPeriod: '15 October - 15 November',
-    durationDays: 120, // Approx 115 - 130 days
+    durationDays: 120,
     harvestPeriod: 'March - April',
     seedRequirementPerAcre: {
-      quantity: 45, // 40 - 50 kg/acre
+      quantity: 45,
       unit: 'kg'
     },
-    estimatedSeedCostPerUnit: 55, // Approx ₹55 / kg for certified seed
+    estimatedSeedCostPerUnit: 55,
     irrigationStages: [
       {
         stage: 'Crown Root Initiation (CRI)',
@@ -112,7 +95,7 @@ const defaultCropCatalog = [
         category: 'seeds',
         timingDaysOffset: 0,
         description: 'Treat seeds with fungicide (Thiram/Bavistin) and sow at 4-5cm depth',
-        estimatedCostPerAcre: 2500 // Includes seed cost + sowing machine
+        estimatedCostPerAcre: 2500
       },
       {
         title: 'Basal Fertilizer Application',
@@ -191,7 +174,7 @@ const defaultCropCatalog = [
     durationDays: 135,
     harvestPeriod: 'October - November',
     seedRequirementPerAcre: {
-      quantity: 15, // For transplanting: 12-15 kg/acre
+      quantity: 15,
       unit: 'kg'
     },
     estimatedSeedCostPerUnit: 90,
@@ -365,7 +348,7 @@ const defaultCropCatalog = [
       quantity: 8,
       unit: 'kg'
     },
-    estimatedSeedCostPerUnit: 250, // Hybrid maize seeds
+    estimatedSeedCostPerUnit: 250,
     irrigationStages: [
       {
         stage: 'Knee-high Stage',
@@ -594,7 +577,7 @@ const defaultCropCatalog = [
     durationDays: 95,
     harvestPeriod: 'January - February',
     seedRequirementPerAcre: {
-      quantity: 1200, // Seed tubers: 10 - 12 quintals (1000 - 1200 kg)
+      quantity: 1200,
       unit: 'kg'
     },
     estimatedSeedCostPerUnit: 22,
@@ -716,10 +699,10 @@ const defaultCropCatalog = [
     durationDays: 110,
     harvestPeriod: 'Multiple pickings over 40 days',
     seedRequirementPerAcre: {
-      quantity: 0.15, // 100-150 grams for hybrid seeds
+      quantity: 0.15,
       unit: 'kg'
     },
-    estimatedSeedCostPerUnit: 6000, // ₹6000 / 100-150g hybrid seed packet
+    estimatedSeedCostPerUnit: 6000,
     irrigationStages: [
       {
         stage: 'Establishment Stage',

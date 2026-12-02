@@ -2,27 +2,6 @@ const Activity = require('../models/Activity');
 const Crop = require('../models/Crop');
 const { syncCropTotals } = require('../utils/calculator');
 
-/**
- * =========================================================================
- * ACTIVITY CONTROLLER (controllers/activityController.js - Extended)
- * =========================================================================
- * 
- * WHAT THIS FILE DOES:
- * Handles CRUD and status updates for farming activities:
- * 1. createActivity: Logs an ad-hoc or scheduled activity.
- * 2. getActivities: Lists activities with filters (?cropId, ?type, ?status, ?category).
- * 3. getActivity: Fetches single activity details.
- * 4. updateActivity: Updates activity fields, status, or costs.
- * 5. updateActivityStatus: Quick toggle for pending/completed/skipped.
- * 6. deleteActivity: Deletes an activity.
- * =========================================================================
- */
-
-/**
- * @desc    Log a new farming activity
- * @route   POST /api/activities
- * @access  Private (Farmer only)
- */
 const createActivity = async (req, res, next) => {
   try {
     const {
@@ -41,7 +20,6 @@ const createActivity = async (req, res, next) => {
       status
     } = req.body;
 
-    // 1. Validate required inputs
     if (!cropId || !type) {
       return res.status(400).json({
         success: false,
@@ -49,7 +27,6 @@ const createActivity = async (req, res, next) => {
       });
     }
 
-    // 2. CRITICAL SECURITY CHECK: Verify crop exists and belongs to authenticated farmer
     const crop = await Crop.findOne({
       _id: cropId,
       user: req.user.id
@@ -62,7 +39,6 @@ const createActivity = async (req, res, next) => {
       });
     }
 
-    // 3. Create activity
     const parsedCost = Number(cost !== undefined ? cost : actualCost) || 0;
     const activity = await Activity.create({
       user: req.user.id,
@@ -85,7 +61,6 @@ const createActivity = async (req, res, next) => {
 
     await syncCropTotals(crop._id, req.user.id);
 
-    // Populate crop basic info in response
     await activity.populate('crop', 'name status landArea landUnit');
 
     res.status(201).json({
@@ -98,17 +73,6 @@ const createActivity = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Get all activities for the logged-in farmer
- * @route   GET /api/activities
- * @access  Private
- * 
- * QUERY PARAMETERS:
- * - ?cropId=...   (Filter by crop)
- * - ?type=...     (Filter by type)
- * - ?status=...   (Filter by status: pending, completed, skipped)
- * - ?category=... (Filter by category: irrigation, fertilizer, labour, etc.)
- */
 const getActivities = async (req, res, next) => {
   try {
     const query = { user: req.user.id };
@@ -132,11 +96,6 @@ const getActivities = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Get a single activity by ID
- * @route   GET /api/activities/:id
- * @access  Private
- */
 const getActivity = async (req, res, next) => {
   try {
     const activity = await Activity.findOne({
@@ -160,11 +119,6 @@ const getActivity = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Update an activity record
- * @route   PUT /api/activities/:id
- * @access  Private
- */
 const updateActivity = async (req, res, next) => {
   try {
     let activity = await Activity.findOne({
@@ -179,7 +133,6 @@ const updateActivity = async (req, res, next) => {
       });
     }
 
-    // If changing crop, verify ownership of new crop
     if (req.body.crop && req.body.crop.toString() !== activity.crop.toString()) {
       const cropExists = await Crop.findOne({
         _id: req.body.crop,
@@ -194,7 +147,6 @@ const updateActivity = async (req, res, next) => {
       }
     }
 
-    // Whitelist allowed fields to prevent mass assignment
     const allowedFields = [
       'crop',
       'title',
@@ -250,11 +202,6 @@ const updateActivity = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Quick toggle activity status (pending, completed, skipped)
- * @route   PATCH /api/activities/:id/status
- * @access  Private
- */
 const updateActivityStatus = async (req, res, next) => {
   try {
     const { status, actualCost } = req.body;
@@ -296,11 +243,6 @@ const updateActivityStatus = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Delete an activity record
- * @route   DELETE /api/activities/:id
- * @access  Private
- */
 const deleteActivity = async (req, res, next) => {
   try {
     const activity = await Activity.findOne({

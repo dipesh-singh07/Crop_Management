@@ -1,15 +1,4 @@
-/**
- * =========================================================================
- * WEATHER SERVICE (utils/weatherService.js)
- * =========================================================================
- *
- * Fetches real-time weather and 5-day forecast from Open-Meteo (free, no API key).
- * Includes short-lived in-memory caching, strict timeouts, and honest
- * unavailable handling when external network access fails.
- * =========================================================================
- */
-
-const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const CACHE_TTL_MS = 15 * 60 * 1000;
 const weatherCache = new Map();
 
 const WMO_WEATHER_LABELS = {
@@ -50,9 +39,6 @@ const fetchWithTimeout = async (url, timeoutMs = 4000) => {
   }
 };
 
-/**
- * Generates practical, non-prescriptive field advisories from live forecast metrics.
- */
 const buildFieldAdvisories = (current, daily) => {
   const advisories = [];
   const nextRainProb = daily?.[0]?.precipitationProbability ?? 0;
@@ -77,9 +63,6 @@ const buildFieldAdvisories = (current, daily) => {
   return advisories;
 };
 
-/**
- * Resolves a city/town name to coordinates using Open-Meteo Geocoding API.
- */
 const geocodeLocation = async (locationName) => {
   const trimmed = (locationName || '').trim();
   if (!trimmed) {
@@ -113,9 +96,6 @@ const geocodeLocation = async (locationName) => {
   }
 };
 
-/**
- * Fetches live weather and 5-day forecast for coordinates.
- */
 const getWeatherForecast = async (latitude, longitude, locationName = '') => {
   if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) {
     return {

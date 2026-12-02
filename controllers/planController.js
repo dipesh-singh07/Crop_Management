@@ -4,34 +4,6 @@ const Activity = require('../models/Activity');
 const Expense = require('../models/Expense');
 const { toAcres, computeCropBudgetSummary } = require('../utils/calculator');
 
-/**
- * =========================================================================
- * PLAN CONTROLLER (controllers/planController.js)
- * =========================================================================
- * 
- * WHAT THIS FILE DOES:
- * Powers the Smart Crop Planning and Cost Calculator engine:
- * 1. getCatalog: Lists available reference crops from the knowledge base.
- * 2. getCatalogById: Fetches detailed agronomic guidelines for a reference crop.
- * 3. generatePlan: Takes { cropCatalogId, landArea, sowingDate } from the farmer,
- *    calculates seed requirement, computes approximate harvest window, generates
- *    scheduled milestone activities with estimated costs, and saves the plan.
- * 4. getCropPlan: Fetches the entire crop plan with irrigation schedule,
- *    fertilizer plan, activity checklist, and categorized budget breakdown
- *    (Estimated vs Actual cost comparison).
- * 5. updatePlanActivities: Allows the farmer to select/deselect activities, adjust
- *    estimated costs, and update scheduled dates.
- * 
- * STRICT TENANT ISOLATION:
- * Plans, activities, and expenses are strictly filtered by `{ user: req.user.id }`.
- * =========================================================================
- */
-
-/**
- * @desc    Get all crops from knowledge catalog
- * @route   GET /api/plans/catalog
- * @access  Private / Public
- */
 const getCatalog = async (req, res, next) => {
   try {
     const catalog = await CropCatalog.find().sort({ name: 1 });
@@ -45,11 +17,6 @@ const getCatalog = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Get single catalog crop details with agronomic guidelines
- * @route   GET /api/plans/catalog/:id
- * @access  Private
- */
 const getCatalogById = async (req, res, next) => {
   try {
     const crop = await CropCatalog.findById(req.params.id);
@@ -195,9 +162,6 @@ const createPersonalizedCropPlan = async ({
   };
 };
 
-/**
- * Shared helper: builds crop plan details, progress metrics, and unified budget breakdown.
- */
 const buildCropPlanData = async (cropId, userId) => {
   const crop = await Crop.findOne({
     _id: cropId,
@@ -251,11 +215,6 @@ const buildCropPlanData = async (cropId, userId) => {
   };
 };
 
-/**
- * @desc    Generate personalized crop plan for a farmer
- * @route   POST /api/plans/generate
- * @access  Private (Farmer only)
- */
 const generatePlan = async (req, res, next) => {
   try {
     const { cropCatalogId, landArea, landUnit, sowingDate, customName, notes } = req.body;
@@ -302,11 +261,6 @@ const generatePlan = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Get detailed crop plan, activity checklist, and cost comparison (Est vs Act)
- * @route   GET /api/plans/:cropId
- * @access  Private (Farmer only)
- */
 const getCropPlan = async (req, res, next) => {
   try {
     const planData = await buildCropPlanData(req.params.cropId, req.user.id);
@@ -327,11 +281,6 @@ const getCropPlan = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Update activity checklist selection and estimated costs in a crop plan
- * @route   PUT /api/plans/:cropId/activities
- * @access  Private (Farmer only)
- */
 const updatePlanActivities = async (req, res, next) => {
   try {
     const crop = await Crop.findOne({ _id: req.params.cropId, user: req.user.id });
@@ -339,7 +288,7 @@ const updatePlanActivities = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Crop not found' });
     }
 
-    const { activities } = req.body; // Array of { activityId, isSelected, estimatedCost, scheduledDate }
+    const { activities } = req.body;
 
     if (Array.isArray(activities)) {
       for (const item of activities) {
@@ -366,7 +315,6 @@ const updatePlanActivities = async (req, res, next) => {
       }
     }
 
-    // Recalculate total estimated cost & actual cost cleanly
     const [allActivities, allExpenses] = await Promise.all([
       Activity.find({ crop: crop._id, user: req.user.id }),
       Expense.find({ crop: crop._id, user: req.user.id })

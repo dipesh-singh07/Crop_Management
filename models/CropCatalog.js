@@ -1,30 +1,5 @@
 const mongoose = require('mongoose');
 
-/**
- * =========================================================================
- * CROP CATALOG MODEL (Crop Knowledge Entity)
- * =========================================================================
- * 
- * WHAT THIS FILE DOES:
- * Stores agronomic reference knowledge for supported crops (Wheat, Rice,
- * Maize, Potato, Tomato, Mustard, etc.).
- * 
- * For each crop, it encapsulates:
- * 1. Seasonal guidelines (season, recommended sowing window).
- * 2. Approximate growth duration in days.
- * 3. Seed requirements and approximate seed unit cost.
- * 4. Recommended irrigation milestones and timings.
- * 5. Recommended fertilizer/nutrient stages and quantities.
- * 6. Pest and disease guidance.
- * 7. Standard field activity templates with approximate cost per acre.
- * 
- * IMPORTANT AGRONOMIC PRINCIPLE:
- * All numerical estimates are treated as REFERENCE / APPROXIMATE data.
- * The schema includes a disclaimer field making it explicit that actual
- * requirements vary by crop variety, soil, weather, and irrigation methods.
- * =========================================================================
- */
-
 const CropCatalogSchema = new mongoose.Schema(
   {
     name: {
@@ -60,54 +35,51 @@ const CropCatalogSchema = new mongoose.Schema(
     recommendedSowingPeriod: {
       type: String,
       required: true,
-      trim: true // e.g. "October - November" or "June - July"
+      trim: true
     },
     durationDays: {
       type: Number,
       required: true,
-      min: [20, 'Duration must be at least 20 days'] // Approximate maturity days
+      min: [20, 'Duration must be at least 20 days']
     },
     harvestPeriod: {
       type: String,
       trim: true,
       default: ''
     },
-    // Seed rate guidelines
+
     seedRequirementPerAcre: {
       quantity: { type: Number, required: true },
       unit: { type: String, default: 'kg', trim: true }
     },
     estimatedSeedCostPerUnit: {
       type: Number,
-      default: 0 // Approximate cost per kg or packet
+      default: 0
     },
 
-    // Irrigation milestone stages
     irrigationStages: [
       {
-        stage: { type: String, required: true }, // e.g., "Crown Root Initiation"
-        timingDays: { type: Number, required: true }, // Days after sowing (DAS)
+        stage: { type: String, required: true },
+        timingDays: { type: Number, required: true },
         description: { type: String, default: '' },
         estimatedCostPerAcre: { type: Number, default: 0 }
       }
     ],
 
-    // Fertilizer & nutrient schedule
     fertilizerSchedule: [
       {
-        name: { type: String, required: true }, // e.g., "Urea", "DAP", "MOP"
-        stage: { type: String, required: true }, // e.g., "Basal dose at sowing"
-        timingDays: { type: Number, required: true }, // Days after sowing
+        name: { type: String, required: true },
+        stage: { type: String, required: true },
+        timingDays: { type: Number, required: true },
         quantityPerAcre: { type: Number, default: 0 },
         unit: { type: String, default: 'kg' },
         estimatedCostPerAcre: { type: Number, default: 0 }
       }
     ],
 
-    // Pest & disease management guidelines
     pestDiseaseManagement: [
       {
-        issue: { type: String, required: true }, // e.g., "Termites / Rust"
+        issue: { type: String, required: true },
         type: { type: String, default: 'preventive' },
         timingDays: { type: Number, default: 0 },
         treatment: { type: String, default: '' },
@@ -115,7 +87,6 @@ const CropCatalogSchema = new mongoose.Schema(
       }
     ],
 
-    // Complete activity template for generating farmer plans
     recommendedActivities: [
       {
         title: { type: String, required: true },
@@ -124,7 +95,7 @@ const CropCatalogSchema = new mongoose.Schema(
           enum: ['seeds', 'irrigation', 'fertilizer', 'labour', 'pest-control', 'machinery', 'other'],
           required: true
         },
-        timingDaysOffset: { type: Number, default: 0 }, // Days relative to sowing (e.g., -5 for land prep, +21 for 1st irrigation)
+        timingDaysOffset: { type: Number, default: 0 },
         description: { type: String, default: '' },
         estimatedCostPerAcre: { type: Number, default: 0 }
       }

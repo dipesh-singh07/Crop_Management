@@ -24,7 +24,6 @@
       <div class="alert alert-success"><%= success %></div>
     <% } %>
 
-    <!-- Quick Activity Logger Form -->
     <div class="card" style="margin-bottom: 2rem;">
       <div class="card-header">
         <span class="card-title">🚜 Log a New Field Activity</span>
@@ -117,7 +116,6 @@
       </div>
     </div>
 
-    <!-- Filter Bar for Activities -->
     <form action="/activities" method="GET" class="filter-bar">
       <select name="cropId" class="form-control" style="flex: 1; min-width: 180px;" onchange="this.form.submit()">
         <option value="">All Crops</option>
@@ -154,7 +152,6 @@
       <% } %>
     </form>
 
-    <!-- Activity Log History Table -->
     <div class="card">
       <div class="card-header">
         <span class="card-title">Activity Log History (<%= activities.length %> Records)</span>

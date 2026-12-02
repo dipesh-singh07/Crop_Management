@@ -18,7 +18,6 @@
       <a href="/crops" class="btn btn-outline">My Crops Inventory</a>
     </div>
 
-    <!-- Season & Soil Reference Filter -->
     <form action="/plan" method="GET" class="filter-bar">
       <select name="season" class="form-control status-filter" onchange="this.form.submit()">
         <option value="">All Seasons</option>
@@ -45,7 +44,7 @@
     </form>
 
     <div class="dashboard-grid" style="align-items: start;">
-      <!-- Plan Generator Form -->
+
       <div class="card" style="margin-bottom: 0;">
         <div class="card-header">
           <span class="card-title">🌱 Generate Personalized Crop Plan</span>
@@ -101,7 +100,6 @@
                 <input type="text" id="notes" name="notes" class="form-control" placeholder="e.g. Near canal irrigation, loamy soil">
               </div>
 
-              <!-- Live Dynamic Catalog Preview -->
               <div id="catalogPreview" class="catalog-preview-box" style="display: none;"></div>
 
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;">
@@ -117,7 +115,6 @@
         </div>
       </div>
 
-      <!-- Recent Plans & Quick Access -->
       <div class="card" style="margin-bottom: 0;">
         <div class="card-header">
           <span class="card-title">📋 Your Recent Crop Plans</span>
@@ -153,8 +150,7 @@
     </div>
   </div>
 
-  <script>
-    window.__CATALOG_MAP__ = <%- JSON.stringify(
+  <script>    window.__CATALOG_MAP__ = <%- JSON.stringify(
       catalog.reduce((acc, item) => {
         acc[String(item._id)] = {
           name: item.name,
@@ -172,6 +168,6 @@
         return acc;
       }, {})
     ) %>;
-  </script>
+</script>
 
   <%- include('partials/footer') %>
