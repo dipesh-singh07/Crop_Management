@@ -4,46 +4,20 @@ const Activity = require('../models/Activity');
 const Expense = require('../models/Expense');
 const { toAcres, computeCropBudgetSummary } = require('../utils/calculator');
 
-const getCatalog = async (req, res, next) => {
-  try {
-    const catalog = await CropCatalog.find().sort({ name: 1 });
-    res.status(200).json({
-      success: true,
-      count: catalog.length,
-      data: catalog
-    });
-  } catch (error) {
-    next(error);
-  }
+const CATEGORY_TO_TYPE = {
+  irrigation: 'irrigation',
+  fertilizer: 'fertilizer',
+  'pest-control': 'pest-control',
+  seeds: 'sowing',
+  machinery: 'land-preparation',
+  labour: 'harvest'
 };
 
-const getCatalogById = async (req, res, next) => {
-  try {
-    const crop = await CropCatalog.findById(req.params.id);
-    if (!crop) {
-      return res.status(404).json({
-        success: false,
-        message: 'Crop catalog entry not found'
-      });
-    }
-    res.status(200).json({
-      success: true,
-      data: crop
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+function addDays(baseDate, days) {
+  return new Date(baseDate.getTime() + (days || 0) * 86400000);
+}
 
-const createPersonalizedCropPlan = async ({
-  userId,
-  cropCatalogId,
-  landArea,
-  landUnit = 'acres',
-  sowingDate,
-  customName,
-  notes
-}) => {
+async function createPersonalizedCropPlan({ userId, cropCatalogId, landArea, landUnit = 'acres', sowingDate, customName, notes }) {
   if (!cropCatalogId || !landArea || !sowingDate) {
     const err = new Error('Please provide crop, land area, and sowing date');
     err.statusCode = 400;
@@ -56,9 +30,6 @@ const createPersonalizedCropPlan = async ({
     err.statusCode = 400;
     throw err;
   }
-
-  const normalizedUnit = ['acres', 'hectares', 'bigha'].includes(landUnit) ? landUnit : 'acres';
-  const areaInAcres = toAcres(area, normalizedUnit);
 
   const sowing = new Date(sowingDate);
   if (isNaN(sowing.getTime())) {
@@ -74,11 +45,13 @@ const createPersonalizedCropPlan = async ({
     throw err;
   }
 
+  const normalizedUnit = ['acres', 'hectares', 'bigha'].includes(landUnit) ? landUnit : 'acres';
+  const areaInAcres = toAcres(area, normalizedUnit);
   const durationDays = catalog.durationDays || 120;
-  const approximateHarvestDate = new Date(sowing.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  const approximateHarvestDate = addDays(sowing, durationDays);
 
-  const seedPerAcre = catalog.seedRequirementPerAcre ? catalog.seedRequirementPerAcre.quantity : 0;
-  const seedUnit = catalog.seedRequirementPerAcre ? catalog.seedRequirementPerAcre.unit : 'kg';
+  const seedPerAcre = catalog.seedRequirementPerAcre?.quantity || 0;
+  const seedUnit = catalog.seedRequirementPerAcre?.unit || 'kg';
   const totalSeedRequired = Math.round(areaInAcres * seedPerAcre * 100) / 100;
 
   const crop = await Crop.create({
@@ -91,59 +64,35 @@ const createPersonalizedCropPlan = async ({
     sowingDate: sowing,
     durationDays,
     expectedHarvestDate: approximateHarvestDate,
-    seedRequirement: {
-      quantity: totalSeedRequired,
-      unit: seedUnit
-    },
+    seedRequirement: { quantity: totalSeedRequired, unit: seedUnit },
     status: 'planned',
-    estimatedYieldPerUnit: 0,
-    estimatedPricePerUnit: 0,
-    totalEstimatedCost: 0,
-    totalActualCost: 0,
     notes: notes ? notes.trim() : ''
   });
 
-  const activitiesToCreate = [];
   let cumulativeEstimatedCost = 0;
+  const templates = (catalog.recommendedActivities || []).map((t) => {
+    const scheduledDate = addDays(sowing, t.timingDaysOffset);
+    const estimatedCost = Math.round((t.estimatedCostPerAcre || 0) * areaInAcres);
+    cumulativeEstimatedCost += estimatedCost;
+    return {
+      user: userId,
+      crop: crop._id,
+      title: t.title,
+      category: t.category,
+      type: CATEGORY_TO_TYPE[t.category] || 'other',
+      stage: t.title,
+      description: t.description || '',
+      scheduledDate,
+      date: scheduledDate,
+      estimatedCost,
+      actualCost: 0,
+      cost: 0,
+      status: 'pending',
+      isSelected: true
+    };
+  });
 
-  if (catalog.recommendedActivities && catalog.recommendedActivities.length > 0) {
-    for (const template of catalog.recommendedActivities) {
-      const scheduledDate = new Date(sowing.getTime() + (template.timingDaysOffset || 0) * 24 * 60 * 60 * 1000);
-      const estimatedCost = Math.round((template.estimatedCostPerAcre || 0) * areaInAcres);
-      cumulativeEstimatedCost += estimatedCost;
-
-      let actType = 'other';
-      if (template.category === 'irrigation') actType = 'irrigation';
-      else if (template.category === 'fertilizer') actType = 'fertilizer';
-      else if (template.category === 'pest-control') actType = 'pest-control';
-      else if (template.category === 'seeds') actType = 'sowing';
-      else if (template.category === 'machinery') actType = 'land-preparation';
-      else if (template.category === 'labour') actType = 'harvest';
-
-      activitiesToCreate.push({
-        user: userId,
-        crop: crop._id,
-        title: template.title,
-        category: template.category,
-        type: actType,
-        stage: template.title,
-        description: template.description || '',
-        scheduledDate,
-        date: scheduledDate,
-        estimatedCost,
-        actualCost: 0,
-        cost: 0,
-        status: 'pending',
-        isSelected: true
-      });
-    }
-  }
-
-  let createdActivities = [];
-  if (activitiesToCreate.length > 0) {
-    createdActivities = await Activity.insertMany(activitiesToCreate);
-  }
-
+  const createdActivities = templates.length ? await Activity.insertMany(templates) : [];
   crop.totalEstimatedCost = cumulativeEstimatedCost;
   await crop.save();
 
@@ -160,17 +109,11 @@ const createPersonalizedCropPlan = async ({
     cumulativeEstimatedCost,
     createdActivities
   };
-};
+}
 
-const buildCropPlanData = async (cropId, userId) => {
-  const crop = await Crop.findOne({
-    _id: cropId,
-    user: userId
-  }).populate('cropCatalog');
-
-  if (!crop) {
-    return null;
-  }
+async function buildCropPlanData(cropId, userId) {
+  const crop = await Crop.findOne({ _id: cropId, user: userId }).populate('cropCatalog');
+  if (!crop) return null;
 
   const [activities, expenses] = await Promise.all([
     Activity.find({ crop: crop._id, user: userId }).sort({ scheduledDate: 1, createdAt: 1 }),
@@ -178,7 +121,6 @@ const buildCropPlanData = async (cropId, userId) => {
   ]);
 
   const budget = computeCropBudgetSummary(activities, expenses);
-
   if (crop.totalEstimatedCost !== budget.totalEstimated || crop.totalActualCost !== budget.totalActual) {
     crop.totalEstimatedCost = budget.totalEstimated;
     crop.totalActualCost = budget.totalActual;
@@ -187,16 +129,10 @@ const buildCropPlanData = async (cropId, userId) => {
 
   const sowingMs = new Date(crop.sowingDate).getTime();
   const harvestMs = new Date(crop.expectedHarvestDate).getTime();
-  const nowMs = Date.now();
-  const totalDays = Math.max(1, Math.round((harvestMs - sowingMs) / (1000 * 60 * 60 * 24)));
-  const elapsedDays = Math.max(0, Math.round((nowMs - sowingMs) / (1000 * 60 * 60 * 24)));
-  const daysRemaining = Math.round((harvestMs - nowMs) / (1000 * 60 * 60 * 24));
-  const progressPercent = crop.status === 'harvested'
-    ? 100
-    : Math.min(100, Math.max(0, Math.round((elapsedDays / totalDays) * 100)));
-
-  const completedTasks = activities.filter((a) => a.status === 'completed').length;
-  const selectedTasks = activities.filter((a) => a.isSelected !== false).length;
+  const totalDays = Math.max(1, Math.round((harvestMs - sowingMs) / 86400000));
+  const elapsedDays = Math.max(0, Math.round((Date.now() - sowingMs) / 86400000));
+  const daysRemaining = Math.round((harvestMs - Date.now()) / 86400000);
+  const progressPercent = crop.status === 'harvested' ? 100 : Math.min(100, Math.round((elapsedDays / totalDays) * 100));
 
   return {
     crop,
@@ -209,139 +145,119 @@ const buildCropPlanData = async (cropId, userId) => {
       elapsedDays: Math.min(totalDays, elapsedDays),
       daysRemaining,
       progressPercent,
-      completedTasks,
-      selectedTasks
+      completedTasks: activities.filter((a) => a.status === 'completed').length,
+      selectedTasks: activities.filter((a) => a.isSelected !== false).length
     }
   };
-};
+}
 
-const generatePlan = async (req, res, next) => {
-  try {
-    const { cropCatalogId, landArea, landUnit, sowingDate, customName, notes } = req.body;
-    const result = await createPersonalizedCropPlan({
-      userId: req.user.id,
-      cropCatalogId,
-      landArea,
-      landUnit: landUnit || req.user.preferredLandUnit || 'acres',
-      sowingDate,
-      customName,
-      notes
-    });
+const planController = {
+  getCatalog: async (req, res, next) => {
+    try {
+      const catalog = await CropCatalog.find().sort({ name: 1 });
+      res.status(200).json({ success: true, count: catalog.length, data: catalog });
+    } catch (error) {
+      next(error);
+    }
+  },
 
-    res.status(201).json({
-      success: true,
-      message: `Crop plan generated for ${result.crop.name}`,
-      data: {
-        crop: result.crop,
-        catalog: {
-          name: result.catalog.name,
-          season: result.catalog.season,
-          recommendedSowingPeriod: result.catalog.recommendedSowingPeriod,
-          durationDays: result.catalog.durationDays,
-          harvestPeriod: result.catalog.harvestPeriod,
-          irrigationStages: result.catalog.irrigationStages,
-          fertilizerSchedule: result.catalog.fertilizerSchedule,
-          pestDiseaseManagement: result.catalog.pestDiseaseManagement,
-          disclaimer: result.catalog.disclaimer
-        },
-        calculated: {
-          landArea: result.area,
-          landUnit: result.normalizedUnit,
-          areaInAcres: result.areaInAcres,
-          sowingDate: result.sowing,
-          approximateHarvestDate: result.approximateHarvestDate,
-          totalSeedRequired: `${result.totalSeedRequired} ${result.seedUnit}`,
-          totalEstimatedCost: result.cumulativeEstimatedCost
-        },
-        activities: result.createdActivities
-      }
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+  getCatalogById: async (req, res, next) => {
+    try {
+      const crop = await CropCatalog.findById(req.params.id);
+      if (!crop) return res.status(404).json({ success: false, message: 'Crop catalog entry not found' });
+      res.status(200).json({ success: true, data: crop });
+    } catch (error) {
+      next(error);
+    }
+  },
 
-const getCropPlan = async (req, res, next) => {
-  try {
-    const planData = await buildCropPlanData(req.params.cropId, req.user.id);
-
-    if (!planData) {
-      return res.status(404).json({
-        success: false,
-        message: 'Crop plan not found'
+  generatePlan: async (req, res, next) => {
+    try {
+      const { cropCatalogId, landArea, landUnit, sowingDate, customName, notes } = req.body;
+      const result = await createPersonalizedCropPlan({
+        userId: req.user.id,
+        cropCatalogId,
+        landArea,
+        landUnit: landUnit || req.user.preferredLandUnit || 'acres',
+        sowingDate,
+        customName,
+        notes
       });
-    }
 
-    res.status(200).json({
-      success: true,
-      data: planData
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-const updatePlanActivities = async (req, res, next) => {
-  try {
-    const crop = await Crop.findOne({ _id: req.params.cropId, user: req.user.id });
-    if (!crop) {
-      return res.status(404).json({ success: false, message: 'Crop not found' });
-    }
-
-    const { activities } = req.body;
-
-    if (Array.isArray(activities)) {
-      for (const item of activities) {
-        if (!item.activityId) continue;
-        const updateData = {};
-        if (typeof item.isSelected === 'boolean') updateData.isSelected = item.isSelected;
-        if (item.estimatedCost !== undefined) {
-          const parsedCost = parseFloat(item.estimatedCost);
-          if (!isNaN(parsedCost) && parsedCost >= 0) {
-            updateData.estimatedCost = parsedCost;
-          }
+      res.status(201).json({
+        success: true,
+        message: `Crop plan generated for ${result.crop.name}`,
+        data: {
+          crop: result.crop,
+          catalog: result.catalog,
+          calculated: {
+            landArea: result.area,
+            landUnit: result.normalizedUnit,
+            areaInAcres: result.areaInAcres,
+            sowingDate: result.sowing,
+            approximateHarvestDate: result.approximateHarvestDate,
+            totalSeedRequired: `${result.totalSeedRequired} ${result.seedUnit}`,
+            totalEstimatedCost: result.cumulativeEstimatedCost
+          },
+          activities: result.createdActivities
         }
-        if (item.scheduledDate) {
-          const parsedDate = new Date(item.scheduledDate);
-          if (!isNaN(parsedDate.getTime())) {
-            updateData.scheduledDate = parsedDate;
-          }
-        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
 
-        await Activity.updateOne(
-          { _id: item.activityId, crop: crop._id, user: req.user.id },
-          { $set: updateData }
-        );
+  getCropPlan: async (req, res, next) => {
+    try {
+      const planData = await buildCropPlanData(req.params.cropId, req.user.id);
+      if (!planData) return res.status(404).json({ success: false, message: 'Crop plan not found' });
+      res.status(200).json({ success: true, data: planData });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  updatePlanActivities: async (req, res, next) => {
+    try {
+      const crop = await Crop.findOne({ _id: req.params.cropId, user: req.user.id });
+      if (!crop) return res.status(404).json({ success: false, message: 'Crop not found' });
+
+      if (Array.isArray(req.body.activities)) {
+        for (const item of req.body.activities) {
+          if (!item.activityId) continue;
+          const updates = {};
+          if (typeof item.isSelected === 'boolean') updates.isSelected = item.isSelected;
+          const cost = parseFloat(item.estimatedCost);
+          if (!isNaN(cost) && cost >= 0) updates.estimatedCost = cost;
+          if (item.scheduledDate && !isNaN(new Date(item.scheduledDate))) {
+            updates.scheduledDate = new Date(item.scheduledDate);
+          }
+          await Activity.updateOne({ _id: item.activityId, crop: crop._id, user: req.user.id }, { $set: updates });
+        }
       }
+
+      const [activities, expenses] = await Promise.all([
+        Activity.find({ crop: crop._id, user: req.user.id }),
+        Expense.find({ crop: crop._id, user: req.user.id })
+      ]);
+      const budget = computeCropBudgetSummary(activities, expenses);
+      crop.totalEstimatedCost = budget.totalEstimated;
+      crop.totalActualCost = budget.totalActual;
+      await crop.save();
+
+      res.status(200).json({
+        success: true,
+        message: 'Plan activities updated successfully',
+        totalEstimatedCost: budget.totalEstimated,
+        budget
+      });
+    } catch (error) {
+      next(error);
     }
+  },
 
-    const [allActivities, allExpenses] = await Promise.all([
-      Activity.find({ crop: crop._id, user: req.user.id }),
-      Expense.find({ crop: crop._id, user: req.user.id })
-    ]);
-
-    const budget = computeCropBudgetSummary(allActivities, allExpenses);
-    crop.totalEstimatedCost = budget.totalEstimated;
-    crop.totalActualCost = budget.totalActual;
-    await crop.save();
-
-    res.status(200).json({
-      success: true,
-      message: 'Plan activities updated successfully',
-      totalEstimatedCost: budget.totalEstimated,
-      budget
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-module.exports = {
-  getCatalog,
-  getCatalogById,
-  generatePlan,
-  getCropPlan,
-  updatePlanActivities,
   createPersonalizedCropPlan,
   buildCropPlanData
 };
+
+module.exports = planController;

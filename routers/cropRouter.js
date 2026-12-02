@@ -1,28 +1,15 @@
 const express = require('express');
 const router = express.Router();
-
-const {
-  createCrop,
-  getCrops,
-  getCrop,
-  updateCrop,
-  deleteCrop,
-  getCropEstimate
-} = require('../controllers/cropController');
-
+const cropController = require('../controllers/cropController');
 const { protect } = require('../middleware/auth');
 
 router.use(protect);
 
-router.route('/')
-  .post(createCrop)
-  .get(getCrops);
-
-router.get('/:id/estimate', getCropEstimate);
-
-router.route('/:id')
-  .get(getCrop)
-  .put(updateCrop)
-  .delete(deleteCrop);
+router.get('/', cropController.getCrops);
+router.post('/', cropController.createCrop);
+router.get('/:id/estimate', cropController.getCropEstimate);
+router.get('/:id', cropController.getCrop);
+router.put('/:id', cropController.updateCrop);
+router.delete('/:id', cropController.deleteCrop);
 
 module.exports = router;
